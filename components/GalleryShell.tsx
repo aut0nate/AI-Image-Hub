@@ -1,12 +1,13 @@
 "use client";
 
-import { Check, Copy, Download, Link2, LogIn, Search, SlidersHorizontal, Upload, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ArrowUpRight, ChevronDown, LoaderCircle, LogIn, Grid2X2, Grid3X3, Search, Shuffle, SlidersHorizontal } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { GalleryImage } from "@/lib/types";
-import { formatDate } from "@/lib/format";
+import { GalleryViewer } from "./GalleryViewer";
+import "./gallery.css";
 
 type GalleryShellProps = {
   images: GalleryImage[];
@@ -15,433 +16,352 @@ type GalleryShellProps = {
   models: string[];
 };
 
-type CopyFeedback = {
-  action: "link" | "prompt";
-  imageId: string;
-  status: "copied" | "failed";
-};
+function watchWidth(update: () => void) {
+  window.addEventListener("resize", update);
+  return () => window.removeEventListener("resize", update);
+}
+
+function viewportWidth() {
+  return window.innerWidth;
+}
+
+function toggle(values: string[], value: string) {
+  return values.includes(value) ? values.filter((v) => v !== value) : [...values, value];
+}
+
+function formatOf(image: GalleryImage) {
+  return image.width === image.height ? "Square" : image.width > image.height ? "Landscape" : "Portrait";
+}
+
+function imageUrl(id: string | null) {
+  const url = new URL(window.location.href);
+  if (id) url.searchParams.set("image", id);
+  else url.searchParams.delete("image");
+  return url.href;
+}
+
+function FilterGroup({
+  label,
+  options,
+  active,
+  onChange
+}: {
+  label: string;
+  options: string[];
+  active: string[];
+  onChange: (selection: string[]) => void;
+}) {
+  return (
+    <fieldset>
+      <legend>{label}</legend>
+      {options.map((value) => (
+        <button key={value} aria-pressed={active.includes(value)} onClick={() => onChange(toggle(active, value))}>
+          {value}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
+function shuffledIds(images: GalleryImage[], results: GalleryImage[]) {
+  const keys = images.map((image) => image.id);
+  for (let i = keys.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [keys[i], keys[j]] = [keys[j], keys[i]];
+  }
+  const matches = new Set(results.map((image) => image.id));
+  const first = keys.findIndex((key) => matches.has(key));
+  if (keys[first] === results[0]?.id) {
+    const last = keys.findLastIndex((key) => matches.has(key));
+    [keys[first], keys[last]] = [keys[last], keys[first]];
+  }
+  return keys;
+}
+
+const batch = 24;
 
 export function GalleryShell({ images, categories, isAdmin, models }: GalleryShellProps) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const [activeCategories, setActiveCategories] = useState<string[]>([]);
-  const [activeModels, setActiveModels] = useState<string[]>([]);
-  const [textSearch, setTextSearch] = useState("");
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [copyFeedback, setCopyFeedback] = useState<CopyFeedback | null>(null);
-  const [expandedPromptImageId, setExpandedPromptImageId] = useState<string | null>(null);
-  const [isMobileImageExpanded, setIsMobileImageExpanded] = useState(false);
-  const [isMobileTopbarHidden, setIsMobileTopbarHidden] = useState(false);
-  const selectedId = searchParams.get("image");
-  const selectedImage = images.find((image) => image.id === selectedId) ?? null;
-  const shouldCollapsePrompt = Boolean(selectedImage && selectedImage.prompt.length > 360);
-  const promptExpanded = Boolean(selectedImage && expandedPromptImageId === selectedImage.id);
-  const selectedLinkCopyStatus =
-    selectedImage && copyFeedback?.imageId === selectedImage.id && copyFeedback.action === "link" ? copyFeedback.status : null;
-  const selectedPromptCopyStatus =
-    selectedImage && copyFeedback?.imageId === selectedImage.id && copyFeedback.action === "prompt" ? copyFeedback.status : null;
-
-  const filteredImages = useMemo(() => {
-    const searchKeywords = textSearch
-      .trim()
-      .toLowerCase()
-      .split(/\s+/)
-      .filter(Boolean);
-
-    return images.filter((image) => {
-      const categoryMatches = activeCategories.length === 0 || activeCategories.includes(image.category);
-      const modelMatches = activeModels.length === 0 || activeModels.includes(image.model);
-      const searchableText = `${image.title} ${image.prompt} ${image.provider} ${image.model}`.toLowerCase();
-      const searchMatches = searchKeywords.every((keyword) => searchableText.includes(keyword));
-      return categoryMatches && modelMatches && searchMatches;
-    });
-  }, [activeCategories, activeModels, images, textSearch]);
-
-  const activeFilterCount = activeCategories.length + activeModels.length;
-
-  function toggleCategory(category: string) {
-    setActiveCategories((currentCategories) =>
-      currentCategories.includes(category)
-        ? currentCategories.filter((currentCategory) => currentCategory !== category)
-        : [...currentCategories, category]
+  const [activeCategories, setCategories] = useState<string[]>([]);
+  const [activeModels, setModels] = useState<string[]>([]);
+  const [formats, setFormats] = useState<string[]>([]);
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [compact, setCompact] = useState(false);
+  const [order, setOrder] = useState<string[]>([]);
+  const [limit, setLimit] = useState(batch);
+  const filterButton = useRef<HTMLButtonElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const loader = useRef<HTMLDivElement>(null);
+  const width = useSyncExternalStore(watchWidth, viewportWidth, () => 1280);
+  const base = width < 600 ? 2 : width < 960 ? 3 : 4;
+  const count = base + Number(compact);
+  const id = useSearchParams().get("image");
+  const selected = images.find((image) => image.id === id);
+  const activeCount = activeCategories.length + activeModels.length + formats.length;
+  const terms = query.toLowerCase().trim().split(/\s+/);
+  const results = images.filter((image) => {
+    const text = [image.title, image.prompt, image.category, image.model, image.provider].join(" ").toLowerCase();
+    return (
+      (!activeCategories.length || activeCategories.includes(image.category)) &&
+      (!activeModels.length || activeModels.includes(image.model)) &&
+      (!formats.length || formats.includes(formatOf(image))) &&
+      terms.every((term) => text.includes(term))
     );
+  });
+  if (order.length) {
+    const ranks = new Map(order.map((key, i) => [key, i]));
+    results.sort((a, b) => (ranks.get(a.id) ?? 0) - (ranks.get(b.id) ?? 0));
   }
-
-  function toggleModel(model: string) {
-    setActiveModels((currentModels) =>
-      currentModels.includes(model)
-        ? currentModels.filter((currentModel) => currentModel !== model)
-        : [...currentModels, model]
-    );
-  }
-
-  function openImage(id: string) {
-    setIsMobileImageExpanded(false);
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("image", id);
-    router.push(`${pathname}?${params.toString()}`, { scroll: false });
-  }
-
-  function closeImage() {
-    setIsMobileImageExpanded(false);
-    const params = new URLSearchParams(searchParams.toString());
-    params.delete("image");
-    const query = params.toString();
-    router.push(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  }
-
-  function copyTextWithSelection(text: string) {
-    const textarea = document.createElement("textarea");
-    textarea.value = text;
-    textarea.setAttribute("readonly", "");
-    textarea.style.position = "fixed";
-    textarea.style.inset = "0 auto auto 0";
-    textarea.style.width = "1px";
-    textarea.style.height = "1px";
-    textarea.style.opacity = "0";
-    document.body.append(textarea);
-    textarea.focus();
-    textarea.select();
-    const copied = document.execCommand("copy");
-    textarea.remove();
-    return copied;
-  }
-
-  async function copyText(text: string) {
-    let copied = false;
-
-    if (navigator.clipboard?.writeText) {
-      try {
-        await navigator.clipboard.writeText(text);
-        copied = true;
-      } catch {
-        copied = false;
-      }
-    }
-
-    if (!copied) {
-      copied = copyTextWithSelection(text);
-    }
-
-    return copied;
-  }
-
-  function showCopyFeedback(image: GalleryImage, action: CopyFeedback["action"], status: CopyFeedback["status"]) {
-    setCopyFeedback({ action, imageId: image.id, status });
-    window.setTimeout(() => {
-      setCopyFeedback((currentFeedback) =>
-        currentFeedback?.imageId === image.id && currentFeedback.action === action ? null : currentFeedback
-      );
-    }, 1600);
-  }
-
-
+  // getCategories returns styles in descending order of image count.
+  const slots = width < 365 ? 1
+    : width < 400 ? 2
+    : width < 490 ? 3
+    : width < 800 ? 4
+    : width < 1050 ? 5
+    : width < 1260 ? 7
+    : 8;
+  const quick = expanded ? categories : categories.slice(0, slots);
+  const hasMore = limit < results.length;
   useEffect(() => {
-    const mobileBreakpoint = 760;
-
-    if (typeof window === "undefined" || window.innerWidth > mobileBreakpoint) {
-      return;
-    }
-
-    let lastScrollY = window.scrollY;
-
-    const handleScroll = () => {
-      const currentScrollY = window.scrollY;
-      const scrollingDown = currentScrollY > lastScrollY;
-      const nearTop = currentScrollY < 72;
-
-      if (nearTop || !scrollingDown) {
-        setIsMobileTopbarHidden(false);
-      } else if (currentScrollY - lastScrollY > 6) {
-        setIsMobileTopbarHidden(true);
+    const target = loader.current;
+    if (!target || !hasMore) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        observer.disconnect();
+        setLimit(limit + batch);
       }
+    }, { rootMargin: "0px 0px 240px" });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [hasMore, limit]);
 
-      lastScrollY = currentScrollY;
-    };
-
-    window.addEventListener("scroll", handleScroll, { passive: true });
-
-    return () => {
-      window.removeEventListener("scroll", handleScroll);
-    };
-  }, []);
-
-  async function copyPrompt(image: GalleryImage) {
-    const copied = await copyText(image.prompt);
-    showCopyFeedback(image, "prompt", copied ? "copied" : "failed");
+  const columns = Array.from({ length: count }, () => ({ height: 0, items: [] as GalleryImage[] }));
+  // Estimate the height in column widths from the stored image dimensions.
+  for (const image of results.slice(0, limit)) {
+    const shortest = columns.reduce((a, b) => (a.height <= b.height ? a : b));
+    shortest.items.push(image);
+    shortest.height += image.height / image.width + 0.05;
   }
 
-  async function copyImageLink(image: GalleryImage) {
-    const url = new URL(window.location.href);
-    url.searchParams.set("image", image.id);
-    const copied = await copyText(url.toString());
-    showCopyFeedback(image, "link", copied ? "copied" : "failed");
+  function restartResults() {
+    setLimit(batch);
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
-
+  function reset() {
+    setCategories([]);
+    setModels([]);
+    setFormats([]);
+    setQuery("");
+    restartResults();
+  }
+  function resetGallery() {
+    reset();
+    setOrder([]);
+    setExpanded(false);
+    setOpen(false);
+  }
+  function closeFilters() {
+    setOpen(false);
+    filterButton.current?.focus();
+  }
+  function closeImage() {
+    if (window.history.state?.fromGallery) window.history.back();
+    else window.history.replaceState(null, "", imageUrl(null));
+  }
   return (
-    <main className="page-shell">
-      <header className={`topbar ${isMobileTopbarHidden ? "topbar-hidden-mobile" : ""}`}>
-        <Link className="brand" href="/" aria-label="AI Image Hub home">
-          <span className="brand-mark">
-            <Image alt="" height={46} priority src="/brand/ai-art-hub-logo.png" width={46} />
-          </span>
-          <span className="brand-text">
-            <span className="brand-title">AI Image Hub</span>
-            <span className="brand-subtitle">
-              An experimental showcase of <span className="accent-text">AI-generated</span> imagery, demonstrating how
-              different models turn prompts into visual results. Every image includes the original prompt so you can
-              learn, remix, and explore the creative process yourself.
-            </span>
-          </span>
-        </Link>
-        <nav className="topbar-actions" aria-label="Primary navigation">
-          {isAdmin ? (
-            <>
-              <Link className="button" href="/admin">
-                Manage
-              </Link>
-              <Link className="button primary" href="/admin/new">
-                <Upload size={16} />
-                Upload
-              </Link>
-            </>
-          ) : (
-            <Link className="button" href="/login">
-              <LogIn size={16} />
-              Sign In
+    <main
+      className="hub"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && open && !selected) closeFilters();
+      }}
+    >
+      <div className="gallery-bar">
+        <header>
+          <h1>
+            <button
+              type="button"
+              onClick={resetGallery}
+              aria-label="AI Image Hub – reset gallery and show newest images first"
+            >
+              <Image alt="" src="/brand/ai-art-hub-logo.png" width={46} height={46} priority />
+            </button>
+          </h1>
+          <label className="search">
+            <Search size={18} aria-hidden />
+            <input
+              type="search"
+              aria-label="Search images and prompts"
+              placeholder={width < 900 ? "Search gallery" : "Search images and prompts"}
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                restartResults();
+              }}
+            />
+          </label>
+          <button
+            className="shuffle" aria-label="Shuffle"
+            disabled={results.length < 2}
+            onClick={() => {
+              setOrder(shuffledIds(images, results));
+              restartResults();
+            }}
+          >
+            <Shuffle size={16} />
+            <span>Shuffle</span>
+          </button>
+          {!isAdmin && (
+            <Link className="login" href="/login">
+              <LogIn size={16} aria-hidden /> Log in
             </Link>
           )}
+        </header>
+        {isAdmin && (
+          <div className="owner">
+            <Link href="/admin">Manage</Link>
+            <Link href="/admin/new">Upload</Link>
+          </div>
+        )}
+        <nav aria-label="Browse the gallery">
+          <div className="topics" id="gallery-styles">
+            <button aria-pressed={!activeCategories.length} onClick={() => { setCategories([]); restartResults(); }}>
+              All
+            </button>
+            {quick.map((value) => (
+              <button
+                key={value}
+                aria-pressed={activeCategories.includes(value)}
+                onClick={() => {
+                  setCategories(activeCategories.length === 1 && activeCategories[0] === value ? [] : [value]);
+                  restartResults();
+                }}
+              >
+                {value}
+              </button>
+            ))}
+            {categories.length > slots && (
+              <button
+                className="styles-toggle"
+                aria-expanded={expanded}
+                aria-controls="gallery-styles"
+                onClick={() => setExpanded(!expanded)}
+              >
+                <span>{expanded ? "Fewer" : "More"}<span className="styles-label"> styles</span></span>
+                <ChevronDown size={15} aria-hidden />
+              </button>
+            )}
+          </div>
+          <div className="tools">
+            <button
+              className="filter"
+              ref={filterButton}
+              aria-label={activeCount ? "Filters, " + activeCount + " selected" : "Filters"}
+              aria-controls="gallery-filters"
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+            >
+              <SlidersHorizontal size={17} />
+              <span>Filters</span>
+              {activeCount > 0 && <b>{activeCount}</b>}
+            </button>
+            <button
+              className="density"
+              aria-label="Compact grid"
+              aria-pressed={compact}
+              onClick={() => setCompact(!compact)}
+            >
+              {compact ? <Grid2X2 size={17} /> : <Grid3X3 size={17} />}
+            </button>
+          </div>
         </nav>
-      </header>
-
-      <section className="gallery-filter-panel" aria-label="Gallery filters">
-        <label className="gallery-search-field" htmlFor="gallery-search">
-          <div className="search-input-wrap">
-            <Search aria-hidden="true" size={16} />
-            <input
-              aria-label="Search"
-              autoComplete="off"
-              id="gallery-search"
-              onChange={(event) => setTextSearch(event.target.value)}
-              placeholder="Search text"
-              type="search"
-              value={textSearch}
-            />
+        <div id="gallery-filters" className="options" hidden={!open}>
+          <FilterGroup label="Style" options={categories} active={activeCategories} onChange={setCategories} />
+          <FilterGroup label="Model" options={models} active={activeModels} onChange={setModels} />
+          <FilterGroup
+            label="Format"
+            options={["Portrait", "Landscape", "Square"]}
+            active={formats}
+            onChange={setFormats}
+          />
+          <div className="apply">
+            <button onClick={reset}>Clear All</button>
+            <button className="done" onClick={() => { closeFilters(); restartResults(); }}>
+              Show {results.length} {results.length === 1 ? "image" : "images"}
+            </button>
           </div>
-        </label>
-        <div className="filter-menu">
-          <button
-            aria-expanded={filtersOpen}
-            className={`button filter-toggle ${activeFilterCount > 0 ? "active" : ""}`}
-            onClick={() => setFiltersOpen((isOpen) => !isOpen)}
-            type="button"
-          >
-            <SlidersHorizontal size={16} />
-            Filters
-            {activeFilterCount > 0 ? <span className="filter-count">{activeFilterCount}</span> : null}
-          </button>
-          {filtersOpen ? (
-            <div className="filter-menu-panel">
-              <div className="filter-menu-group">
-                <div className="filter-menu-heading">
-                  <span>Category</span>
-                  <button className="text-button" onClick={() => setActiveCategories([])} type="button">
-                    All
-                  </button>
-                </div>
-                <div className="filter-row" aria-label="Image categories">
-                  {categories.map((category) => (
-                    <button
-                      className={`chip ${activeCategories.includes(category) ? "active" : ""}`}
-                      key={category}
-                      onClick={() => toggleCategory(category)}
-                      type="button"
-                    >
-                      {category}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="filter-menu-group">
-                <div className="filter-menu-heading">
-                  <span>Model</span>
-                  <button className="text-button" onClick={() => setActiveModels([])} type="button">
-                    All
-                  </button>
-                </div>
-                <div className="filter-row" aria-label="Image models">
-                  {models.map((model) => (
-                    <button
-                      className={`chip ${activeModels.includes(model) ? "active" : ""}`}
-                      key={model}
-                      onClick={() => toggleModel(model)}
-                      type="button"
-                    >
-                      {model}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="filter-menu-actions">
-                <button className="button" onClick={() => setFiltersOpen(false)} type="button">
-                  Apply
-                </button>
-              </div>
-            </div>
-          ) : null}
         </div>
-      </section>
-
-      {filteredImages.length > 0 ? (
-        <section className="gallery-grid" aria-label="Gallery images">
-          {filteredImages.map((image, index) => (
-            <button
-              aria-label={`Open ${image.title}`}
-              className="gallery-card"
-              key={image.id}
-              onClick={() => openImage(image.id)}
-              style={{ "--delay": `${Math.min(index * 40, 420)}ms` } as React.CSSProperties}
-              type="button"
-            >
-              <Image
-                alt={image.title}
-                decoding="async"
-                height={image.height}
-                loading={index < 2 ? undefined : "lazy"}
-                priority={index < 2}
-                quality={78}
-                sizes="(max-width: 760px) calc(100vw - 24px), 320px"
-                src={image.imagePath}
-                width={image.width}
-              />
-            </button>
-          ))}
-        </section>
-      ) : (
-        <section className="empty-state">
-          <p>No images match these filters.</p>
-        </section>
-      )}
-
-      {selectedImage ? (
-        <section
-          aria-modal="true"
-          className={`modal-backdrop ${isMobileImageExpanded ? "mobile-image-expanded" : ""}`}
-          onClick={closeImage}
-          role="dialog"
-        >
-          <div
-            className={`modal-shell ${isMobileImageExpanded ? "mobile-image-expanded" : ""}`}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <button aria-label="Close image" className="icon-button" onClick={closeImage} type="button">
-              <X size={18} />
-            </button>
-            <button
-              aria-expanded={isMobileImageExpanded}
-              aria-label={isMobileImageExpanded ? "Collapse full-size image" : "Expand image to full size"}
-              className={`modal-image-frame ${isMobileImageExpanded ? "expanded" : ""}`}
-              onClick={() => setIsMobileImageExpanded((expanded) => !expanded)}
-              type="button"
-            >
-              <Image
-                alt={selectedImage.title}
-                decoding="async"
-                height={selectedImage.height}
-                quality={86}
-                sizes="(max-width: 1180px) 100vw, 68vw"
-                src={selectedImage.imagePath}
-                width={selectedImage.width}
-              />
-            </button>
-            <aside className="prompt-panel">
-              <div className="prompt-heading">
-                <h2>Prompt Details</h2>
-                <div className="modal-actions" aria-label="Image actions">
-                  <button
-                    aria-label="Copy image link"
-                    className="button modal-action-button"
-                    onClick={() => copyImageLink(selectedImage)}
-                    type="button"
-                  >
-                    {selectedLinkCopyStatus === "copied" ? <Check size={16} /> : <Link2 size={16} />}
-                    {selectedLinkCopyStatus === "copied"
-                      ? "Link Copied"
-                      : selectedLinkCopyStatus === "failed"
-                        ? "Copy Failed"
-                        : "Copy Link"}
-                  </button>
-                  <a
-                    aria-label="Download full image"
-                    className="button modal-action-button"
-                    download
-                    href={`${selectedImage.imagePath}?download=1`}
-                  >
-                    <Download size={16} />
-                    Download
-                  </a>
-                  <button
-                    aria-label="Copy prompt"
-                    className="button modal-action-button prompt-copy-action"
-                    onClick={() => copyPrompt(selectedImage)}
-                    type="button"
-                  >
-                    {selectedPromptCopyStatus === "copied" ? <Check size={16} /> : <Copy size={16} />}
-                    {selectedPromptCopyStatus === "copied"
-                      ? "Prompt Copied"
-                      : selectedPromptCopyStatus === "failed"
-                        ? "Copy Failed"
-                        : "Copy Prompt"}
-                  </button>
-                </div>
-              </div>
-              <div className="prompt-copy">
-                <p className={`prompt-text ${shouldCollapsePrompt && !promptExpanded ? "collapsed" : ""}`}>
-                  {selectedImage.prompt}
-                </p>
-                {shouldCollapsePrompt ? (
-                  <button
-                    aria-expanded={promptExpanded}
-                    className="text-button prompt-more-button"
-                    onClick={() =>
-                      setExpandedPromptImageId((expandedImageId) =>
-                        expandedImageId === selectedImage.id ? null : selectedImage.id
-                      )
-                    }
-                    type="button"
-                  >
-                    {promptExpanded ? "Show less" : "More"}
-                  </button>
-                ) : null}
-              </div>
-              <div className="meta-grid">
-                <div className="meta-item">
-                  <span className="meta-label">Provider</span>
-                  <span className="meta-value">{selectedImage.provider}</span>
-                </div>
-                <div className="meta-item">
-                  <span className="meta-label">Model</span>
-                  <span className="meta-value">{selectedImage.model}</span>
-                </div>
-                <div className="meta-item">
-                  <span className="meta-label">Category</span>
-                  <span className="meta-value">{selectedImage.category}</span>
-                </div>
-                <div className="meta-item">
-                  <span className="meta-label">Created</span>
-                  <span className="meta-value">{formatDate(selectedImage.createdAt)}</span>
-                </div>
-              </div>
-              {isAdmin ? (
-                <Link className="button primary" href={`/admin/images/${selectedImage.id}/edit`}>
-                  Edit Image
-                </Link>
-              ) : null}
-            </aside>
+      </div>
+      <span className="sr" role="status">
+        {results.length} {results.length === 1 ? "image" : "images"}
+      </span>
+      <section className="art" aria-label="Gallery images">
+        {columns.map((column, index) => (
+          <div className="column" key={index}>
+            {column.items.map((image, i) => (
+              <button
+                className="tile"
+                key={image.id}
+                aria-label={"View prompt for " + image.title}
+                onClick={() => window.history.pushState({ fromGallery: true }, "", imageUrl(image.id))}
+              >
+                <Image
+                  alt={image.title}
+                  src={image.imagePath}
+                  width={image.width}
+                  height={image.height}
+                  quality={78}
+                  loading={i === 0 ? "eager" : "lazy"}
+                  sizes={
+                    compact
+                      ? "(max-width:599px) 33vw, (max-width:959px) 25vw, 20vw"
+                      : "(max-width:599px) 50vw, (max-width:959px) 33vw, 25vw"
+                  }
+                />
+                <span className="hint">
+                  View Prompt
+                  <ArrowUpRight size={16} />
+                </span>
+              </button>
+            ))}
           </div>
-        </section>
-      ) : null}
+        ))}
+      </section>
+      {!results.length && (
+        <div className="empty">
+          <p>{images.length ? "No images match your search or filters." : "No images yet."}</p>
+          {images.length > 0 && (
+            <button className="reset" onClick={reset}>
+              Clear Search and Filters
+            </button>
+          )}
+        </div>
+      )}
+      {hasMore && (
+        <div className="loader" role="status" ref={loader}>
+          <LoaderCircle size={24} aria-hidden />
+          <span className="sr">Loading more images</span>
+        </div>
+      )}
+      {!hasMore && (
+        <footer>
+          {order.length > 0 && (
+            <button onClick={() => { setOrder([]); restartResults(); }}>Newest First</button>
+          )}
+          <span>© {new Date().getFullYear()} <a href="https://nathandarker.it">Nathan Darker</a></span>
+        </footer>
+      )}
+      {selected && (
+        <GalleryViewer
+          image={selected}
+          images={results.includes(selected) ? results : images}
+          isAdmin={isAdmin}
+          close={closeImage}
+          onChange={(next, index) => {
+            if (index >= limit) setLimit(index + 1);
+            window.history.replaceState({ fromGallery: window.history.state?.fromGallery }, "", imageUrl(next.id));
+          }}
+        />
+      )}
     </main>
   );
 }
