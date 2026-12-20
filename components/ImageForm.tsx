@@ -2,7 +2,8 @@
 import { Check, ImagePlus, Sparkles, Trash2, X } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { deleteImageAction, saveImageAction, suggestUploadAction } from "@/lib/actions";
-import { matchPrompt, labels, metadata } from "@/lib/matching";
+import { matchPrompt, labels, metadata, promptMetadata } from "@/lib/matching";
+import { generationOptions, sameName, type Generation } from "@/lib/generation-options";
 import type { StudioImage } from "@/lib/types";
 
 function Chips({
@@ -65,25 +66,104 @@ function Chips({
     </div>
   );
 }
+function GenerationField({
+  name,
+  value,
+  options,
+  onChange,
+}: {
+  name: "provider" | "model";
+  value: string;
+  options: string[];
+  onChange: (value: string) => void;
+}) {
+  const [adding, setAdding] = useState(false);
+  const label = name === "provider" ? "Provider" : "Model";
+  const [prior, setPrior] = useState("");
+  function finish() {
+    onChange(value.trim() || prior);
+    setAdding(false);
+  }
+  return (
+    <div className="generation-field">
+      <div className="bar">
+        <label htmlFor={name}>{label}</label>
+        <button
+          type="button"
+          className="tiny"
+          aria-label={adding ? "Finish adding " + name : "Add " + name}
+          onClick={() => {
+            if (adding) return finish();
+            setPrior(value);
+            onChange("");
+            setAdding(true);
+          }}
+        >
+          {adding ? "Done" : "+ Add"}
+        </button>
+      </div>
+      {adding ? (
+        <input
+          id={name}
+          name={name}
+          className="field"
+          autoFocus
+          maxLength={200}
+          placeholder={"New " + name}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              finish();
+            }
+          }}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      ) : (
+        <select
+          id={name}
+          name={name}
+          className="field"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        >
+          <option value="">Choose {name}</option>
+          {options.map((v) => (
+            <option key={v} value={v}>
+              {v}
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+}
 export function ImageForm({
   image,
   auto,
   setAuto,
   images,
+  history,
   close,
 }: {
   auto: boolean;
   setAuto: (value: boolean) => void;
   image?: StudioImage;
   images: StudioImage[];
+  history: Generation[];
   close: (message?: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [file, setFile] = useState<File>();
   const [src, setSrc] = useState(image?.imagePath);
-  const [provider, setProvider] = useState(metadata(image?.provider, image?.model).provider);
-  const [model, setModel] = useState(image?.model ?? "");
+  const [manual, setManual] = useState<Partial<Generation>>(
+    image ? metadata(image.provider, image.model) : {},
+  );
+  const [detected, setDetected] = useState(metadata());
   const [prompt, setPrompt] = useState(image?.prompt ?? "");
+  const hints = image ? metadata() : promptMetadata(prompt);
+  const choices = generationOptions(history, detected, hints, manual);
+  const { provider, model } = choices;
   const [cats, setCats] = useState(image?.categories ?? []);
   const [tags, setTags] = useState(image?.tags ?? []);
   const [matched, setMatched] = useState("");
@@ -102,7 +182,7 @@ export function ImageForm({
   const [checking, setChecking] = useState(false);
   const [feedback, setFeedback] = useState("");
   const request = useRef(0);
-  const previous = useRef({ provider: "", model: "", categories: [] as string[], tags: [] as string[] });
+  const previous = useRef({ categories: [] as string[], tags: [] as string[] });
   async function inspect(upload: File, enabled: boolean) {
     const id = ++request.current;
     setChecking(true);
@@ -110,21 +190,11 @@ export function ImageForm({
     try {
       const result = await suggestUploadAction(upload, enabled);
       if (request.current !== id) return;
-      setProvider((v) => v || result.provider);
-      setModel((v) => v || result.model);
+      setDetected({ provider: result.provider, model: result.model });
       setCats((v) => labels([...v, ...result.categories]));
       setTags((v) => labels([...v, ...result.tags]));
       previous.current = result;
-      setFeedback(
-        [
-          result.message,
-          result.model
-            ? "Check the suggested provider and model."
-            : result.provider
-              ? "Check the provider and add the model."
-              : "No model found. Choose one or paste a labelled prompt.",
-        ].join(" "),
-      );
+      setFeedback(result.message);
     } catch {
       if (request.current === id)
         setFeedback("Could not read suggestions. You can enter the details manually.");
@@ -140,8 +210,7 @@ export function ImageForm({
     }
     const old = previous.current;
     if (file) {
-      if (provider === old.provider) setProvider("");
-      if (model === old.model) setModel("");
+      setDetected(metadata());
       setCats(cats.filter((v) => !old.categories.includes(v)));
       setTags(tags.filter((v) => !old.tags.includes(v)));
     }
@@ -152,8 +221,6 @@ export function ImageForm({
   }
   function suggest() {
     const result = matchPrompt(prompt);
-    if (!model && result.model) setModel(result.model);
-    if (!provider) setProvider(model ? metadata("", model).provider : result.provider);
     setCats(labels([...cats, ...result.categories]));
     setTags(labels([...tags, ...result.tags]));
     setMatched(
@@ -200,7 +267,6 @@ export function ImageForm({
       setBusy(false);
     }
   }
-  const suggestions = images.filter((i) => !provider || metadata(i.provider).provider === provider);
   return (
     <dialog
       ref={dialog}
@@ -342,44 +408,28 @@ export function ImageForm({
                 </details>
               )}
             </div>
-            <div className="pair">
-              <label>
-                Provider
-                <input
-                  className="field"
-                  list="providers"
+            <div>
+              <div className="pair">
+                <GenerationField
                   name="provider"
-                  placeholder="Choose or type"
                   value={provider}
-                  onChange={(e) => setProvider(e.target.value)}
+                  options={choices.providers}
+                  onChange={(v) =>
+                    setManual(sameName(v, provider) ? { ...manual, provider: v } : { provider: v })
+                  }
                 />
-                <datalist id="providers">
-                  {labels(["OpenAI", "Google", ...images.map((i) => metadata(i.provider).provider)]).map(
-                    (v) => (
-                      <option key={v}>{v}</option>
-                    ),
-                  )}
-                </datalist>
-              </label>
-              <label>
-                Model
-                <input
-                  className="field"
-                  list="models"
+                <GenerationField
+                  key={provider}
                   name="model"
-                  placeholder="Choose or type"
                   value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                  onBlur={() => {
-                    if (!provider) setProvider(metadata("", model).provider);
-                  }}
+                  options={choices.models}
+                  onChange={(v) => setManual({ provider, model: v })}
                 />
-                <datalist id="models">
-                  {labels(suggestions.map((i) => i.model)).map((v) => (
-                    <option key={v}>{v}</option>
-                  ))}
-                </datalist>
-              </label>
+              </div>
+              <p className="match" role="status">
+                {choices.usingHistory ? "Using your last saved choice for missing details. " : ""}
+                New options are remembered when you save.
+              </p>
             </div>
             <Chips
               name="categories"

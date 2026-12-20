@@ -4,7 +4,16 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import sharp from "sharp";
-import { getImages, getImage, updateImage, isPublished, deleteImageRecord, studioImages } from "../lib/db";
+import { generationOptions } from "../lib/generation-options";
+import {
+  generationHistory,
+  getImages,
+  getImage,
+  updateImage,
+  isPublished,
+  deleteImageRecord,
+  studioImages,
+} from "../lib/db";
 import { analyseUpload } from "../lib/upload-suggestions";
 import { details, ingest } from "../lib/ingest";
 import { matchPrompt } from "../lib/matching";
@@ -60,7 +69,19 @@ test("Manual uploads preserve original prompts, prevent duplicates and keep draf
   assert.ok(isPublished(row.imagePath));
   assert.deepEqual(getImages()[0].categories, ["Photography", "Fantasy"]);
   assert.ok(!("originalPrompt" in getImages()[0]));
+  const first = { provider: "OpenAI", model: "GPT Image 2" };
+  const custom = { provider: "Example Studio", model: "Sample 1" };
+  assert.deepEqual(generationHistory(), [first]);
+  assert.equal(updateImage(row.id, { ...edited, ...custom }, "stale"), 0);
+  assert.deepEqual(generationHistory(), [first]);
+  assert.equal(updateImage(row.id, { ...edited, ...custom }, getImage(row.id)!.updatedAt), 1);
+  assert.deepEqual(generationHistory(), [custom, first]);
+  assert.equal((await ingest(image, fields)).duplicate, true);
+  assert.deepEqual(generationHistory(), [custom, first]);
   assert.equal(deleteImageRecord(row.id, getImage(row.id)!.updatedAt), 1);
+  assert.deepEqual(generationHistory(), [custom, first]);
+  await ingest(image, fields);
+  assert.deepEqual(generationHistory(), [first, custom]);
 });
 
 test("Automatic labels use a stripped preview only with consent and preserve local hints on failure", async (t) => {
@@ -112,4 +133,25 @@ test("Automatic labels use a stripped preview only with consent and preserve loc
   assert.equal(limited.provider, "OpenAI");
   assert.match(limited.message, /unavailable/);
   assert.equal(calls, 2);
+});
+
+test("Saved pairs fill gaps without overriding file metadata, prompt hints or manual selections", () => {
+  const a = { provider: "OpenAI", model: "GPT Image 2" };
+  const b = { provider: "Google", model: "Nano Banana 2" };
+  const c = { provider: "OpenAI", model: "GPT Image 1" };
+  const blank = { provider: "", model: "" };
+  const history = [{ provider: "Unknown", model: "Flux" }, a, b, c];
+  const defaults = generationOptions(history, blank, blank, {});
+  assert.equal(defaults.provider, a.provider);
+  assert.equal(defaults.model, a.model);
+  assert.deepEqual(defaults.models, [a.model, c.model]);
+  assert.equal(generationOptions(history, b, c, {}).model, b.model);
+  assert.equal(generationOptions(history, blank, c, {}).model, c.model);
+  assert.equal(generationOptions(history, { ...b, model: "" }, a, {}).model, b.model);
+  assert.equal(generationOptions(history, { ...c, provider: "" }, blank, {}).provider, a.provider);
+  assert.equal(generationOptions(history, a, blank, b).model, b.model);
+  assert.equal(generationOptions(history, a, blank, { provider: "Google" }).model, b.model);
+  assert.equal(generationOptions(history, blank, blank, { provider: "New" }).model, "");
+  assert.equal(generationOptions(history, blank, blank, blank).model, "");
+  assert.equal(generationOptions([], blank, blank, {}).provider, "");
 });
