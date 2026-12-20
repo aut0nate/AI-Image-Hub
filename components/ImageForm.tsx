@@ -286,8 +286,9 @@ export function ImageForm({
                     Auto-tag with OpenAI
                   </label>
                   <p className="match">
-                    Sends a resized copy of this and subsequent uploads until you reload Studio. Uses API
-                    credit. Your prompt stays local.
+                    {auto
+                      ? "Choosing an image sends a resized copy to OpenAI and uses API credit. Your prompt stays local."
+                      : "Image tagging is off. You can still match the prompt locally."}
                   </p>
                   <p role="status" className="match">
                     {feedback}
