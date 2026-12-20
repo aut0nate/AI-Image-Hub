@@ -232,6 +232,12 @@ This project is licensed under the MIT License. See [LICENSE](./LICENSE) for det
 
 Sign in at `/admin`. Upload an image, paste the original prompt and check the suggestions. **Match locally** adds categories and tags from keyword rules in `lib/matching.ts`. It can also read separate lines such as `Model: GPT Image 2` and `Provider: OpenAI`. Known models can identify their provider. Unknown details stay editable. Use Enter or commas to add labels. Publication requires a prompt, provider, model and category. Published tags are searchable.
 
+### Provider and model
+
+When you save a draft or publish an upload, Studio remembers the provider and model in the owner’s library across devices. Changing either field on an existing image also updates the list. Cancelling, failed uploads and unrelated edits leave the default alone. The initial list comes from existing images, newest first.
+
+For new uploads, file details take priority over labelled prompt lines. If both are missing, Studio uses the last complete pair. When only a provider is known, Studio offers its last used model. Check the suggestions before saving. Choose a different option in either dropdown or use **+ Add** to type a new name. **Done** returns to the list. Saving the image keeps the options even if you later delete the image.
+
 ### Optional image tagging
 
 Set `OPENAI_API_KEY` on the server or in the ignored `.env.local` file and restart Studio. Keep this key separate from public browser variables. With a key configured, **Auto-tag with OpenAI** starts enabled. Switch it off before choosing an image to keep that upload local. The setting applies to subsequent uploads until you reload Studio. Turning it back on also analyses the currently selected file. Choosing a file with this option enabled uses paid API credit even if you cancel the upload. Only use this option in a trusted owner session.

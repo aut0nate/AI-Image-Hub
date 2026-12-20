@@ -28,12 +28,16 @@ export function labels(items: string[]) {
     });
 }
 
-export function matchPrompt(prompt: string) {
+export function promptMetadata(prompt: string) {
   // Only trust explicitly labelled fields. The importing app does not identify the image model.
   const model = prompt.match(/^Model:[ \t]*([^\r\n]{1,200})\r?$/im)?.[1];
   const provider = prompt.match(/^Provider:[ \t]*([^\r\n]{1,200})\r?$/im)?.[1];
+  return metadata(provider, model);
+}
+
+export function matchPrompt(prompt: string) {
   return {
-    ...metadata(provider, model),
+    ...promptMetadata(prompt),
     categories: Object.keys(styles).filter((name) => styles[name].test(prompt)),
     tags: subjects.filter((word) => new RegExp("\\b" + word + "s?\\b", "i").test(prompt)),
   };

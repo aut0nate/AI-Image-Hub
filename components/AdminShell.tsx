@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
 import { logoutAction } from "@/lib/actions";
 import { labels, metadata } from "@/lib/matching";
+import type { Generation } from "@/lib/generation-options";
 import type { StudioImage } from "@/lib/types";
 import { ImageForm } from "./ImageForm";
 import "./studio.css";
@@ -21,11 +22,13 @@ import "./studio.css";
 const tabs = ["All images", "Published", "Draft", "Needs review"];
 export function AdminShell({
   images,
+  history,
   initial,
   local,
   autoTagDefault,
 }: {
   images: StudioImage[];
+  history: Generation[];
   initial?: string;
   local: boolean;
   autoTagDefault: boolean;
@@ -269,6 +272,7 @@ export function AdminShell({
           setAuto={setAuto}
           image={editing === "new" ? undefined : editing}
           images={images}
+          history={history}
           close={close}
         />
       )}

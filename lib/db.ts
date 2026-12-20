@@ -1,6 +1,8 @@
 import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
+import { metadata } from "./matching";
+import type { Generation } from "./generation-options";
 import { randomUUID } from "node:crypto";
 import { getDatabasePath } from "./env";
 import type { GalleryImage, ImageInput, StudioImage, Details } from "./types";
@@ -49,6 +51,31 @@ function openDb() {
           conn.exec("ALTER TABLE images ADD COLUMN " + name + " " + type);
       }
       conn.exec("CREATE UNIQUE INDEX IF NOT EXISTS image_digest ON images(digest)");
+      // Remember successful saves atomically, even if the image is later removed.
+      // Initialise from image dates so bulk edits do not change the starting default.
+      if (
+        !conn.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='generation_choices'").get()
+      ) {
+        conn.exec(`
+          CREATE TABLE generation_choices (
+            sequence INTEGER PRIMARY KEY,
+            provider TEXT NOT NULL COLLATE NOCASE,
+            model TEXT NOT NULL COLLATE NOCASE,
+            UNIQUE(provider,model)
+          );
+          INSERT OR REPLACE INTO generation_choices(provider,model)
+            SELECT provider,model FROM images ORDER BY createdAt,rowid;
+          CREATE TRIGGER remember_upload AFTER INSERT ON images
+          BEGIN
+            INSERT OR REPLACE INTO generation_choices(provider,model) VALUES (NEW.provider,NEW.model);
+          END;
+          CREATE TRIGGER remember_generation_edit AFTER UPDATE OF provider,model ON images
+          WHEN NEW.provider <> OLD.provider OR NEW.model <> OLD.model
+          BEGIN
+            INSERT OR REPLACE INTO generation_choices(provider,model) VALUES (NEW.provider,NEW.model);
+          END;
+        `);
+      }
     })
     .immediate();
   db = conn;
@@ -93,6 +120,12 @@ export function getImages() {
       .prepare("SELECT * FROM images WHERE status='Published'" + order)
       .all() as Row[]
   ).map(publicFields);
+}
+export function generationHistory() {
+  const pairs = openDb()
+    .prepare("SELECT provider,model FROM generation_choices ORDER BY sequence DESC")
+    .all() as Generation[];
+  return pairs.map(({ provider, model }) => metadata(provider, model));
 }
 export function studioImages() {
   return (

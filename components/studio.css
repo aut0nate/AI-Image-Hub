@@ -374,6 +374,7 @@ body:has(.studio) {
     border-radius: 20px;
     width: min(1100px, 96vw);
     max-height: 94dvh;
+    scroll-padding-block: 88px;
     padding: 0;
     overscroll-behavior: contain;
   }
@@ -836,3 +837,16 @@ body:has(.studio) {
   height: 17px;
 }
 .studio .visual:focus-within .auto-tags label {outline: none}
+
+.studio .generation-field {
+  min-width: 0;
+}
+.studio .generation-field .field {
+  margin-top: 5px;
+  height: 42px;
+  text-overflow: ellipsis;
+}
+.studio .generation-field .tiny {
+  min-height: 32px;
+  padding: 5px 0 5px 6px;
+}
