@@ -1,16 +1,13 @@
-import { redirect } from "next/navigation";
+import { redirect, notFound } from "next/navigation";
 import { AdminShell } from "@/components/AdminShell";
 import { getAdminSession } from "@/lib/auth";
-import { getCategories, getImages, getModels } from "@/lib/db";
+import { studioImages } from "@/lib/db";
 
-export default async function AdminPage() {
-  if (!(await getAdminSession())) {
-    redirect("/login");
-  }
-
-  const images = getImages();
-  const categories = getCategories();
-  const models = getModels();
-
-  return <AdminShell categories={categories} images={images} models={models} />;
+export default async function AdminPage({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
+  const owner = await getAdminSession();
+  if (!owner) redirect("/login");
+  const { edit } = await searchParams;
+  const images = studioImages();
+  if (edit && edit !== "new" && !images.some((i) => i.id === edit)) notFound();
+  return <AdminShell images={images} initial={edit} local={process.env.STUDIO_LOCAL === "1"} />;
 }

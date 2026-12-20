@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { getDatabasePath } from "./env";
-import type { GalleryImage, ImageInput } from "./types";
+import type { GalleryImage, ImageInput, StudioImage, Details } from "./types";
 
 let db: Database.Database | undefined;
 
@@ -14,9 +14,9 @@ function openDb() {
 
   const databasePath = getDatabasePath();
   fs.mkdirSync(path.dirname(databasePath), { recursive: true });
-  db = new Database(databasePath);
-  db.pragma("journal_mode = WAL");
-  db.exec(`
+  const conn = new Database(databasePath);
+  conn.pragma("journal_mode = WAL");
+  conn.exec(`
     CREATE TABLE IF NOT EXISTS images (
       id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
@@ -32,95 +32,119 @@ function openDb() {
       updatedAt TEXT NOT NULL
     );
   `);
-  const columns = db.prepare("PRAGMA table_info(images)").all() as Array<{ name: string }>;
-  if (!columns.some((column) => column.name === "provider")) {
-    db.exec("ALTER TABLE images ADD COLUMN provider TEXT NOT NULL DEFAULT 'Unknown'");
-  }
+
+  conn
+    .transaction(() => {
+      const columns = conn.prepare("PRAGMA table_info(images)").all() as { name: string }[];
+      const additions = {
+        provider: "TEXT NOT NULL DEFAULT 'Unknown'",
+        categories: "TEXT",
+        tags: "TEXT NOT NULL DEFAULT '[]'",
+        status: "TEXT NOT NULL DEFAULT 'Published'",
+        originalPrompt: "TEXT",
+        digest: "TEXT",
+      };
+      for (const [name, type] of Object.entries(additions)) {
+        if (!columns.some((c) => c.name === name))
+          conn.exec("ALTER TABLE images ADD COLUMN " + name + " " + type);
+      }
+      conn.exec("CREATE UNIQUE INDEX IF NOT EXISTS image_digest ON images(digest)");
+    })
+    .immediate();
+  db = conn;
   return db;
 }
 
-function mapImage(row: Record<string, unknown>): GalleryImage {
+type Row = Omit<StudioImage, "categories" | "tags" | "originalPrompt"> & {
+  categories: string | null;
+  tags: string;
+  originalPrompt: string | null;
+};
+function publicFields(row: Row): GalleryImage {
+  const { id, title, prompt, provider, model, category, imagePath, width, height, createdAt, updatedAt } =
+    row;
   return {
-    id: String(row.id),
-    title: String(row.title),
-    prompt: String(row.prompt),
-    provider: String(row.provider ?? "Unknown"),
-    model: String(row.model),
-    category: String(row.category),
-    notes: row.notes === null ? null : String(row.notes),
-    imagePath: String(row.imagePath),
-    width: Number(row.width),
-    height: Number(row.height),
-    createdAt: String(row.createdAt),
-    updatedAt: String(row.updatedAt)
+    id,
+    title,
+    prompt,
+    provider,
+    model,
+    category,
+    imagePath,
+    width,
+    height,
+    createdAt,
+    updatedAt,
+    categories: row.categories ? JSON.parse(row.categories) : [category],
+    tags: JSON.parse(row.tags),
   };
 }
-
+function studioFields(row: Row): StudioImage {
+  return {
+    ...publicFields(row),
+    status: row.status,
+    originalPrompt: row.originalPrompt ?? row.prompt,
+  };
+}
+const order = " ORDER BY date(createdAt) DESC, datetime(createdAt) DESC, title ASC";
 export function getImages() {
-  const rows = openDb()
-    .prepare("SELECT * FROM images ORDER BY date(createdAt) DESC, datetime(createdAt) DESC, title ASC")
-    .all() as Record<string, unknown>[];
-  return rows.map(mapImage);
+  return (
+    openDb()
+      .prepare("SELECT * FROM images WHERE status='Published'" + order)
+      .all() as Row[]
+  ).map(publicFields);
 }
-
+export function studioImages() {
+  return (
+    openDb()
+      .prepare("SELECT * FROM images" + order)
+      .all() as Row[]
+  ).map(studioFields);
+}
 export function getImage(id: string) {
-  const row = openDb().prepare("SELECT * FROM images WHERE id = ?").get(id) as Record<string, unknown> | undefined;
-  return row ? mapImage(row) : null;
+  const row = openDb().prepare("SELECT * FROM images WHERE id=?").get(id) as Row | undefined;
+  return row ? studioFields(row) : null;
 }
-
-export function getCategories() {
-  const rows = openDb()
-    .prepare(
-      "SELECT category AS value, COUNT(*) AS usageCount FROM images GROUP BY category ORDER BY usageCount DESC, value COLLATE NOCASE ASC"
-    )
-    .all() as { value: string }[];
-  return rows.map((row) => row.value);
+export function isPublished(imagePath: string) {
+  return !!openDb().prepare("SELECT 1 FROM images WHERE imagePath=? AND status='Published'").get(imagePath);
 }
-
-export function getModels() {
-  const rows = openDb()
-    .prepare("SELECT model AS value, COUNT(*) AS usageCount FROM images GROUP BY model ORDER BY usageCount DESC, value COLLATE NOCASE ASC")
-    .all() as { value: string }[];
-  return rows.map((row) => row.value);
+export function ranked(values: string[]) {
+  const counts = new Map<string, number>();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b, "en-GB"));
 }
-
-export function getProviders() {
-  return Array.from(new Set(getImages().map((image) => image.provider))).sort((a, b) => a.localeCompare(b));
+function fields(input: Details) {
+  return {
+    ...input,
+    category: input.categories[0] ?? "",
+    categories: JSON.stringify(input.categories),
+    tags: JSON.stringify(input.tags),
+    updatedAt: new Date().toISOString(),
+  };
 }
-
-export function createImage(input: ImageInput) {
-  const now = new Date().toISOString();
+export function insertImage(input: ImageInput, digest: string) {
   const id = randomUUID();
-  openDb()
-    .prepare(`
-      INSERT INTO images (
-        id, title, prompt, provider, model, category, notes, imagePath, width, height, createdAt, updatedAt
-      ) VALUES (
-        @id, @title, @prompt, @provider, @model, @category, @notes, @imagePath, @width, @height, @createdAt, @updatedAt
-      )
-    `)
-    .run({ ...input, id, updatedAt: now });
-  return id;
+  const result = openDb()
+    .prepare(
+      `INSERT INTO images
+    (id,title,prompt,originalPrompt,provider,model,category,categories,tags,status,imagePath,width,height,createdAt,updatedAt,digest)
+    VALUES (@id,@title,@prompt,@prompt,@provider,@model,@category,@categories,@tags,@status,@imagePath,@width,@height,@createdAt,@updatedAt,@digest)
+    ON CONFLICT(digest) DO NOTHING`,
+    )
+    .run({ ...fields(input), id, digest });
+  if (result.changes) return { id, duplicate: false };
+  const row = openDb().prepare("SELECT id FROM images WHERE digest=?").get(digest) as { id: string };
+  return { id: row.id, duplicate: true };
 }
-
-export function updateImage(id: string, input: Omit<ImageInput, "imagePath" | "width" | "height">) {
-  const now = new Date().toISOString();
-  openDb()
-    .prepare(`
-      UPDATE images
-      SET title = @title,
-          prompt = @prompt,
-          provider = @provider,
-          model = @model,
-          category = @category,
-          notes = @notes,
-          createdAt = @createdAt,
-          updatedAt = @updatedAt
-      WHERE id = @id
-    `)
-    .run({ ...input, id, updatedAt: now });
+export function updateImage(id: string, input: Details, version: string) {
+  return openDb()
+    .prepare(
+      `UPDATE images SET title=@title,originalPrompt=coalesce(originalPrompt,prompt),prompt=@prompt,
+    provider=@provider,model=@model,category=@category,categories=@categories,tags=@tags,status=@status,
+    createdAt=@createdAt,updatedAt=@updatedAt WHERE id=@id AND updatedAt=@version`,
+    )
+    .run({ ...fields(input), id, version }).changes;
 }
-
-export function deleteImageRecord(id: string) {
-  openDb().prepare("DELETE FROM images WHERE id = ?").run(id);
+export function deleteImageRecord(id: string, version: string) {
+  return openDb().prepare("DELETE FROM images WHERE id=? AND updatedAt=?").run(id, version).changes;
 }

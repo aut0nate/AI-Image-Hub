@@ -227,3 +227,33 @@ If you have improvements, feature ideas, or bug fixes, feel free to open an issu
 ## License
 
 This project is licensed under the MIT License. See [LICENSE](./LICENSE) for details.
+
+## Studio
+
+Sign in at `/admin`. Upload an image, paste the original prompt and check the suggestions. **Match locally** adds categories and tags from keyword rules in `lib/matching.ts`. It can also read separate lines such as `Model: GPT Image 2` and `Provider: OpenAI`. Known models can identify their provider. Unknown details stay editable. Use Enter or commas to add labels. Publication requires a prompt, provider, model and category. Published tags are searchable.
+
+### Optional image tagging
+
+Set `OPENAI_API_KEY` on the server or in the ignored `.env.local` file and restart Studio. Keep this key separate from public browser variables. In the upload form, enable **Auto-tag with OpenAI** once for the current page. This includes the selected file and subsequent manual uploads until switched off or reloaded. Choosing a file with this option enabled uses paid API credit even if you cancel the upload. Only use this option in a trusted owner session.
+
+Studio sends a metadata-free JPEG preview up to 512 pixels on its longest side to the OpenAI Responses API with storage disabled. It sends neither the filename nor your prompt. The model suggests editable categories and tags. Local prompt rules remain available if the API fails. No background scans run on the existing library.
+
+Provider and model suggestions come from local file details and explicitly labelled prompt lines. A ChatGPT image filename can suggest OpenAI. Check these suggestions before publishing, especially if the original file has been converted or renamed. Unknown fields remain editable.
+
+Uploads are limited to 15 MB. Studio optimises images for the gallery and checks new uploads for exact duplicates. Keep a separate copy of each original file. Editing a prompt preserves the original in Studio.
+
+### Isolated local preview
+
+Use a disposable checkout with a consistent SQLite backup at `data/gallery.sqlite` and matching copied uploads in `uploads/`. Do not point it at live storage. The preview runs on loopback ports 3473 and 3474. Anyone with local access can sign in using the simulated owner. Use only on a trusted machine.
+
+```sh
+touch data/.studio-preview
+npm run build
+cp -R public .next/standalone/
+cp -R .next/static .next/standalone/.next/
+npm run studio:preview
+```
+
+Open [Studio](http://127.0.0.1:3473/admin) and sign in again after each restart. Run `npm run test:studio` for temporary database tests and simulated OpenAI suggestions and `npm run uploads:check` to check the copied files.
+
+Back up SQLite and uploads together before upgrading. Existing rows remain published with their original category. Older versions do not hide drafts. Restore the matching pre-upgrade backup before rolling back to an older version.

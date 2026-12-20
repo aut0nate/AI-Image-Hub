@@ -91,7 +91,8 @@ export function GalleryViewer({ image, images, isAdmin, close, onChange }: Props
             <span className="tag">
               {image.provider} · {image.model}
             </span>
-            <h2 id="viewer-title">{image.category}</h2>
+            <h2 id="viewer-title">{image.categories.join(" · ")}</h2>
+            {image.tags.length > 0 && <p>{image.tags.map((t) => "#" + t).join("  ")}</p>}
             <h3>Prompt</h3>
             <Prompt text={image.prompt} />
             <Actions image={image} isAdmin={isAdmin} />

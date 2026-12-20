@@ -1,0 +1,115 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import os from "node:os";
+import sharp from "sharp";
+import { getImages, getImage, updateImage, isPublished, deleteImageRecord, studioImages } from "../lib/db";
+import { analyseUpload } from "../lib/upload-suggestions";
+import { details, ingest } from "../lib/ingest";
+import { matchPrompt } from "../lib/matching";
+
+test("Only labelled metadata identifies the model in a prompt", () => {
+  const match = matchPrompt("Model: GPT Image 1.5\r\nCinematic photograph");
+  assert.equal(match.provider, "OpenAI");
+  assert.equal(match.model, "GPT Image 1.5");
+  assert.equal(matchPrompt("A poster advertising GPT Image 2").model, "");
+});
+
+test("Manual uploads preserve original prompts, prevent duplicates and keep drafts private", async (t) => {
+  const temp = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), "hub-tests-"));
+  t.after(async () => {
+    await fs.rm(temp, { recursive: true, force: true });
+  });
+  const database = "file:" + path.join(temp, "test.sqlite");
+  const uploads = path.join(temp, "uploads");
+  process.env.DATABASE_URL = database;
+  process.env.UPLOAD_DIR = uploads;
+  const image = await sharp({ create: { width: 48, height: 32, channels: 3, background: "#f0b023" } })
+    .png()
+    .toBuffer();
+  const prompt = "  Cinematic cyberpunk city street\nwith neon fog.  ";
+  const fields = details(
+    {
+      title: "Night",
+      prompt,
+      ...matchPrompt(prompt),
+      model: "GPT Image 2",
+      createdAt: new Date().toISOString(),
+    },
+    false,
+  );
+  const saved = await ingest(image, fields);
+  const row = studioImages()[0];
+  assert.equal(saved.id, row.id);
+  assert.equal(row.status, "Draft");
+  assert.equal(row.provider, "OpenAI");
+  assert.equal(row.originalPrompt, prompt);
+  assert.ok(row.tags.includes("fog") && row.categories.includes("Cyberpunk"));
+  assert.equal(isPublished(row.imagePath), false);
+  assert.equal(getImages().length, 0);
+  assert.equal((await ingest(image, fields)).duplicate, true);
+  assert.equal(studioImages().length, 1);
+  assert.equal((await fs.readdir(uploads)).length, 1);
+  const edited = details(
+    { ...fields, prompt: "Edited", categories: ["Photography", "Fantasy", "fantasy"] },
+    true,
+  );
+  assert.equal(updateImage(row.id, edited, row.updatedAt), 1);
+  assert.equal(getImage(row.id)?.originalPrompt, prompt);
+  assert.ok(isPublished(row.imagePath));
+  assert.deepEqual(getImages()[0].categories, ["Photography", "Fantasy"]);
+  assert.ok(!("originalPrompt" in getImages()[0]));
+  assert.equal(deleteImageRecord(row.id, getImage(row.id)!.updatedAt), 1);
+});
+
+test("Automatic labels use a stripped preview only with consent and preserve local hints on failure", async (t) => {
+  const file = await sharp({ create: { width: 1000, height: 500, channels: 3, background: "blue" } })
+    .withXmp('<x:xmpmeta xmlns:x="adobe:ns:meta/"><AIModel>GPT Image 1.5</AIModel></x:xmpmeta>')
+    .jpeg()
+    .toBuffer();
+  const previous = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = "test-only";
+  t.after(() => {
+    if (previous === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previous;
+  });
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    calls++;
+    assert.equal(url, "https://api.openai.com/v1/responses");
+    const body = JSON.parse(String(init.body));
+    assert.equal(body.store, false);
+    const img = Buffer.from(body.input[0].content[0].image_url.split(",")[1], "base64");
+    const info = await sharp(img).metadata();
+    assert.equal(info.width, 512);
+    assert.equal(info.xmp, undefined);
+    if (calls === 2) return new Response("", { status: 429 });
+    return Response.json({
+      output: [
+        {
+          type: "message",
+          content: [
+            {
+              text: JSON.stringify({
+                categories: ["Abstract", "Painting"],
+                tags: ["Blue", "blue", "colour"],
+              }),
+            },
+          ],
+        },
+      ],
+    });
+  });
+  const local = await analyseUpload(file, "test.jpg", false);
+  assert.equal(local.provider, "OpenAI");
+  assert.equal(local.model, "GPT Image 1.5");
+  assert.equal(calls, 0);
+  const ai = await analyseUpload(file, "test.jpg", true);
+  assert.deepEqual(ai.tags, ["Blue", "colour"]);
+  assert.deepEqual(ai.categories, ["Abstract", "Painting"]);
+  const limited = await analyseUpload(file, "test.jpg", true);
+  assert.equal(limited.provider, "OpenAI");
+  assert.match(limited.message, /unavailable/);
+  assert.equal(calls, 2);
+});
