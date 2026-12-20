@@ -17,7 +17,8 @@ import {
   studioImages,
 } from "../lib/db";
 import { analyseUpload } from "../lib/upload-suggestions";
-import { details, ingest } from "../lib/ingest";
+import { receiveUpload } from "../lib/studio-upload";
+import { details, ingest, maxBytes } from "../lib/ingest";
 import { matchPrompt } from "../lib/matching";
 
 test("Only labelled metadata identifies the model in a prompt", () => {
@@ -113,6 +114,36 @@ test("Manual uploads preserve original prompts, prevent duplicates and keep draf
     assert.deepEqual(studioSettings().choices, [first]);
     assert.deepEqual(studioImages(), updated);
   });
+
+  await t.test(
+    "Multipart inspection and draft creation preserve privacy, prompts and duplicate checks",
+    async () => {
+      const file = await sharp({ create: { width: 50, height: 30, channels: 3, background: "blue" } })
+        .png()
+        .toBuffer();
+      const send = (intent: string, category = true) => {
+        const form = new FormData();
+        form.set("image", new Blob([new Uint8Array(file)], { type: "image/png" }), "Test image.png");
+        for (const [key, value] of Object.entries({ ...first, prompt, intent, date: "2026-01-01" }))
+          form.set(key, value);
+        if (category) form.set("categories", "Illustration");
+        return receiveUpload(
+          new Request("https://example.test/admin/uploads", { method: "POST", body: form }),
+        );
+      };
+      const count = studioImages().length;
+      assert.equal((await send("inspect")).status, 200);
+      assert.equal((await send("publish", false)).status, 422);
+      assert.equal((await send("unexpected")).status, 400);
+      assert.equal(studioImages().length, count);
+      assert.equal((await send("draft")).status, 201);
+      assert.equal((await send("draft")).status, 409);
+      const draft = studioImages().find((i) => i.width === 50)!;
+      assert.equal(draft.status, "Draft");
+      assert.equal(draft.originalPrompt, prompt);
+      assert.equal(isPublished(draft.imagePath), false);
+    },
+  );
 });
 
 test("Automatic labels use a stripped preview only with consent and preserve local hints on failure", async (t) => {
@@ -185,4 +216,16 @@ test("Saved pairs fill gaps without overriding file metadata, prompt hints or ma
   assert.equal(generationOptions(history, blank, blank, { provider: "New" }).model, "");
   assert.equal(generationOptions(history, blank, blank, blank).model, "");
   assert.equal(generationOptions([], blank, blank, {}).provider, "");
+});
+
+test("Uploads reject oversized files and invalid multipart bodies", async () => {
+  const form = new FormData();
+  form.set("image", new Blob([new Uint8Array(maxBytes + 1)]), "large.png");
+  const request = (body: BodyInit) =>
+    new Request("https://example.test/admin/uploads", { method: "POST", body });
+  assert.equal((await receiveUpload(request(form))).status, 413);
+  assert.equal((await receiveUpload(request("invalid"))).status, 415);
+  const broken = request("no boundary");
+  broken.headers.set("content-type", "multipart/form-data; boundary=missing");
+  assert.equal((await receiveUpload(broken)).status, 400);
 });

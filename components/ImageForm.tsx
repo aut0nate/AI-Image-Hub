@@ -1,10 +1,29 @@
 "use client";
 import { Check, ImagePlus, Sparkles, Trash2, X } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
-import { deleteImageAction, saveImageAction, suggestUploadAction } from "@/lib/actions";
+import { deleteImageAction, saveImageAction } from "@/lib/actions";
 import { matchPrompt, labels, metadata, promptMetadata } from "@/lib/matching";
 import { generationOptions, sameName, type Generation } from "@/lib/generation-options";
 import type { StudioImage } from "@/lib/types";
+
+class UploadError extends Error {}
+
+async function postUpload(form: FormData) {
+  const response = await fetch("/admin/uploads", {
+    method: "POST",
+    headers: { "X-Studio-Upload": "1" },
+    body: form,
+    redirect: "error",
+  });
+  if (response.status === 401) throw new UploadError("Sign in to Studio again in a new tab, then retry.");
+  if (response.status === 413) throw new UploadError("Choose an image up to 15 MB.");
+  if (response.status === 403) throw new UploadError("Upload blocked. Check your access to Studio.");
+  if (!response.headers.get("content-type")?.includes("application/json"))
+    throw new UploadError("Studio did not receive a valid upload response. Try again.");
+  const result = await response.json();
+  if (!response.ok) throw new UploadError(result.error || "The upload failed. Try again.");
+  return result;
+}
 
 function Chips({
   name,
@@ -188,16 +207,24 @@ export function ImageForm({
     setChecking(true);
     setFeedback(enabled ? "Suggesting categories and tags…" : "Checking file details…");
     try {
-      const result = await suggestUploadAction(upload, enabled);
+      const form = new FormData();
+      form.set("intent", "inspect");
+      form.set("image", upload);
+      form.set("autoTag", String(enabled));
+      const result = await postUpload(form);
       if (request.current !== id) return;
       setDetected({ provider: result.provider, model: result.model });
       setCats((v) => labels([...v, ...result.categories]));
       setTags((v) => labels([...v, ...result.tags]));
       previous.current = result;
       setFeedback(result.message);
-    } catch {
+    } catch (error) {
       if (request.current === id)
-        setFeedback("Could not read suggestions. You can enter the details manually.");
+        setFeedback(
+          error instanceof UploadError
+            ? error.message
+            : "Could not read suggestions. You can enter the details manually.",
+        );
     } finally {
       if (request.current === id) setChecking(false);
     }
@@ -248,8 +275,14 @@ export function ImageForm({
         data.set("id", image.id);
         data.set("version", image.updatedAt);
       }
-      const issue =
-        remove && image ? await deleteImageAction(image.id, image.updatedAt) : await saveImageAction(data);
+      let issue: string | null = null;
+      if (image) {
+        issue = remove ? await deleteImageAction(image.id, image.updatedAt) : await saveImageAction(data);
+      } else {
+        const result = await postUpload(data);
+        if (result.saved !== true)
+          throw new UploadError("Studio did not confirm the save. Check your library.");
+      }
       if (issue) setError(issue);
       else
         close(
@@ -261,8 +294,10 @@ export function ImageForm({
                 ? "Image published"
                 : "Draft saved",
         );
-    } catch {
-      setError("Could not save. Check the connection and try again.");
+    } catch (error) {
+      setError(
+        error instanceof UploadError ? error.message : "Could not save. Check the connection and try again.",
+      );
     } finally {
       setBusy(false);
     }
