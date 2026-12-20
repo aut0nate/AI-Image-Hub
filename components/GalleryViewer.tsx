@@ -59,10 +59,10 @@ export function GalleryViewer({ image, images, isAdmin, close, onChange }: Props
           </span>
           {images.length > 1 && (
             <>
-              <button className="prev" aria-label="Previous image" onClick={() => move(-1)}>
+              <button className="prev" aria-label="Previous Image" onClick={() => move(-1)}>
                 <ChevronLeft size={18} />
               </button>
-              <button className="next" aria-label="Next image" onClick={() => move(1)}>
+              <button className="next" aria-label="Next Image" onClick={() => move(1)}>
                 <ChevronRight size={18} />
               </button>
             </>
@@ -71,7 +71,7 @@ export function GalleryViewer({ image, images, isAdmin, close, onChange }: Props
         <div className={expanded ? "large expanded" : "large"}>
           <button
             className="frame"
-            aria-label={expanded ? "Show prompt" : "Expand image"}
+            aria-label={expanded ? "Show Prompt" : "Expand Image"}
             aria-expanded={expanded}
             onClick={() => setExpanded(!expanded)}
           >

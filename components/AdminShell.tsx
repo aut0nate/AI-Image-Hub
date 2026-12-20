@@ -20,7 +20,7 @@ import type { StudioImage } from "@/lib/types";
 import { ImageForm } from "./ImageForm";
 import "./studio.css";
 
-const tabs = ["All images", "Published", "Draft", "Needs review"];
+const tabs = ["All Images", "Published", "Draft", "Needs review"];
 export function AdminShell({
   images,
   history,
@@ -39,7 +39,7 @@ export function AdminShell({
   const [editing, setEditing] = useState<StudioImage | "new" | undefined>(
     initial === "new" ? "new" : images.find((i) => i.id === initial),
   );
-  const [tab, setTab] = useState("All images");
+  const [tab, setTab] = useState(tabs[0]);
   const [query, setQuery] = useState("");
   const [list, setList] = useState(false);
   const [reverse, setReverse] = useState(false);
@@ -102,20 +102,20 @@ export function AdminShell({
     <div className="studio">
       <div className="mast">
         <header>
-          <button className="brand" onClick={reset} title="Reset library">
+          <button className="brand" onClick={reset} title="Reset Library">
             <img src="/brand/ai-art-hub-logo.png" alt="" />
             Studio{local && <span className="preview">Local</span>}
           </button>
           <div className="row">
-            <Link href="/" aria-label="View gallery" className="gallery-link">
-              <span className="wide">View gallery</span>
+            <Link href="/" aria-label="View Gallery" className="gallery-link">
+              <span className="wide">View Gallery</span>
               <ArrowUpRight />
             </Link>
             <Link href="/admin/settings" aria-label="Settings" title="Settings" className="round">
               <Settings size={18} />
             </Link>
             <form action={logoutAction}>
-              <button title="Log out" aria-label="Log out" className="round">
+              <button title="Log Out" aria-label="Log Out" className="round">
                 <LogOut />
               </button>
             </form>
@@ -125,12 +125,12 @@ export function AdminShell({
       <main className="wrap">
         <div className="bar heading">
           <h1>
-            Image library <span className="count">{images.length + " images"}</span>
+            Image Library <span className="count">{images.length + " images"}</span>
           </h1>
           <div className="row">
             <button className="btn primary" onClick={() => setEditing("new")}>
               <Plus />
-              Upload<span className="wide">image</span>
+              Upload<span className="wide">Image</span>
             </button>
           </div>
         </div>
@@ -142,7 +142,7 @@ export function AdminShell({
               aria-pressed={tab === t}
               onClick={() => setTab(t)}
             >
-              {t === "Draft" ? "Drafts" : t}
+              {t === "Draft" ? "Drafts" : t === "Needs review" ? "Needs Review" : t}
               {t !== tabs[0] && <b>{images.filter((i) => i.status === t).length}</b>}
             </button>
           ))}
@@ -165,17 +165,17 @@ export function AdminShell({
           </button>
           <button
             className="btn"
-            aria-label={reverse ? "Show newest first" : "Show oldest first"}
+            aria-label={reverse ? "Show Newest First" : "Show Oldest First"}
             onClick={() => setReverse(!reverse)}
           >
             <ArrowDownWideNarrow style={{ transform: reverse ? "scaleY(-1)" : undefined }} />
-            <span className="wide">{reverse ? "Oldest" : "Newest"} first</span>
+            <span className="wide">{reverse ? "Oldest" : "Newest"} First</span>
           </button>
           <div className="mode">
             {[LayoutGrid, List].map((Icon, i) => (
               <button
                 key={i}
-                aria-label={i ? "List view" : "Grid view"}
+                aria-label={i ? "List View" : "Grid View"}
                 className={!!i === list ? "on" : ""}
                 onClick={() => setList(!!i)}
               >
@@ -212,7 +212,7 @@ export function AdminShell({
                 setQuery("");
               }}
             >
-              Clear filters
+              Clear Filters
             </button>
             {Object.entries(filters).flatMap(([key, values]) =>
               values.map((v) => (
@@ -236,7 +236,7 @@ export function AdminShell({
                     "dot " + (i.status === "Draft" ? "draft" : i.status === "Needs review" ? "review" : "")
                   }
                 />
-                {i.status}
+                {i.status === "Needs review" ? "Needs Review" : i.status}
               </>
             );
             return (

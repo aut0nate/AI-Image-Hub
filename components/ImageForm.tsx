@@ -110,7 +110,7 @@ function GenerationField({
         <button
           type="button"
           className="tiny"
-          aria-label={adding ? "Finish adding " + name : "Add " + name}
+          aria-label={adding ? "Finish Adding " + label : "Add " + label}
           onClick={() => {
             if (adding) return finish();
             setPrior(value);
@@ -325,14 +325,18 @@ export function ImageForm({
       >
         <div className="bar dialogtop">
           <div>
-            <div className="src">{image ? "Library · " + image.status : "Manual upload"}</div>
-            <h2 id="editor-title">{!image ? "Upload image" : "Image details"}</h2>
+            <div className="src">
+              {image
+                ? "Library · " + (image.status === "Needs review" ? "Needs Review" : image.status)
+                : "Manual Upload"}
+            </div>
+            <h2 id="editor-title">{!image ? "Upload Image" : "Image Details"}</h2>
           </div>
           <button
             type="button"
             disabled={busy}
             className="round"
-            aria-label="Close editor"
+            aria-label="Close Editor"
             onClick={() => close()}
           >
             <X />
@@ -363,11 +367,11 @@ export function ImageForm({
                 />
                 <label htmlFor="upload" className={src ? "replace" : "drop"}>
                   {src ? (
-                    "Replace image"
+                    "Replace Image"
                   ) : (
                     <>
                       <ImagePlus />
-                      Choose an image<small>Drop or paste a file here · 15 MB max</small>
+                      Choose an Image<small>Drop or paste a file here · 15 MB max</small>
                     </>
                   )}
                 </label>
@@ -384,7 +388,7 @@ export function ImageForm({
                         if (on && file) void inspect(file, true);
                       }}
                     />
-                    Auto-tag with OpenAI
+                    Auto-Tag with OpenAI
                   </label>
                   <p className="match">
                     {auto
@@ -414,7 +418,7 @@ export function ImageForm({
                 <label htmlFor="prompt">Prompt</label>
                 <button type="button" className="tiny" onClick={suggest}>
                   <Sparkles />
-                  Match locally
+                  Match Locally
                 </button>
               </div>
               <textarea
@@ -435,10 +439,10 @@ export function ImageForm({
               </p>
               {image && prompt !== image.originalPrompt && (
                 <details>
-                  <summary>Original prompt</summary>
+                  <summary>Original Prompt</summary>
                   <p className="original">{image.originalPrompt}</p>
                   <button type="button" className="tiny" onClick={() => setPrompt(image.originalPrompt)}>
-                    Restore original
+                    Restore Original
                   </button>
                 </details>
               )}
@@ -474,7 +478,7 @@ export function ImageForm({
             />
             <Chips name="tags" values={tags} onChange={setTags} choices={images.flatMap((i) => i.tags)} />
             <label>
-              Image date
+              Image Date
               <input
                 type="date"
                 className="field"
@@ -493,7 +497,7 @@ export function ImageForm({
                 <button
                   type="button"
                   className="danger"
-                  aria-label="Delete image"
+                  aria-label="Delete Image"
                   disabled={busy}
                   onClick={() => {
                     if (confirm("Permanently delete this image and its prompt?")) act(new FormData(), true);
@@ -509,12 +513,12 @@ export function ImageForm({
             <div className="row">
               {!published && (
                 <button disabled={busy || checking} className="btn" name="intent" value="draft">
-                  Save draft
+                  Save Draft
                 </button>
               )}
               <button disabled={busy || checking} className="btn primary" name="intent" value="publish">
                 <Check />
-                {busy ? "Saving…" : published ? "Save changes" : "Publish"}
+                {busy ? "Saving…" : published ? "Save Changes" : "Publish"}
               </button>
             </div>
           </div>
