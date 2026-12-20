@@ -234,7 +234,7 @@ Sign in at `/admin`. Upload an image, paste the original prompt and check the su
 
 ### Optional image tagging
 
-Set `OPENAI_API_KEY` on the server or in the ignored `.env.local` file and restart Studio. Keep this key separate from public browser variables. In the upload form, enable **Auto-tag with OpenAI** once for the current page. This includes the selected file and subsequent manual uploads until switched off or reloaded. Choosing a file with this option enabled uses paid API credit even if you cancel the upload. Only use this option in a trusted owner session.
+Set `OPENAI_API_KEY` on the server or in the ignored `.env.local` file and restart Studio. Keep this key separate from public browser variables. With a key configured, **Auto-tag with OpenAI** starts enabled. Switch it off before choosing an image to keep that upload local. The setting applies to subsequent uploads until you reload Studio. Turning it back on also analyses the currently selected file. Choosing a file with this option enabled uses paid API credit even if you cancel the upload. Only use this option in a trusted owner session.
 
 Studio sends a metadata-free JPEG preview up to 512 pixels on its longest side to the OpenAI Responses API with storage disabled. It sends neither the filename nor your prompt. The model suggests editable categories and tags. Local prompt rules remain available if the API fails. No background scans run on the existing library.
 

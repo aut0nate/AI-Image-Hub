@@ -9,5 +9,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const { edit } = await searchParams;
   const images = studioImages();
   if (edit && edit !== "new" && !images.some((i) => i.id === edit)) notFound();
-  return <AdminShell images={images} initial={edit} local={process.env.STUDIO_LOCAL === "1"} />;
+  return (
+    <AdminShell
+      images={images}
+      initial={edit}
+      local={process.env.STUDIO_LOCAL === "1"}
+      autoTagDefault={Boolean(process.env.OPENAI_API_KEY?.trim())}
+    />
+  );
 }

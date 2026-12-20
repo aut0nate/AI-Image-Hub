@@ -23,13 +23,15 @@ export function AdminShell({
   images,
   initial,
   local,
+  autoTagDefault,
 }: {
   images: StudioImage[];
   initial?: string;
   local: boolean;
+  autoTagDefault: boolean;
 }) {
   const router = useRouter();
-  const [auto, setAuto] = useState(false);
+  const [auto, setAuto] = useState(autoTagDefault);
   const [editing, setEditing] = useState<StudioImage | "new" | undefined>(
     initial === "new" ? "new" : images.find((i) => i.id === initial),
   );

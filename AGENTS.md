@@ -118,4 +118,4 @@ The local Compose file maps the app to `127.0.0.1:3001` and bind-mounts `./data`
 - Use the shared validation in `lib/ingest.ts`, local rules in `lib/matching.ts` and owner checks for all Studio actions. Filter unpublished records and files out of public responses.
 - Run `npm run test:studio` for manual uploads and tagging and `npm run uploads:check` against the local preview copy. Test manual upload, editing, publication and deletion with disposable files.
 
-- Keep `OPENAI_API_KEY` server-only. Use simulated responses for tests. Image tagging is opt-in for new manual uploads. Keep source attribution separate from image classification.
+- Keep `OPENAI_API_KEY` server-only. Use simulated responses for tests. Image tagging defaults to on for new uploads when a server key is configured. Keep the owner’s opt-out available before file selection. Keep source attribution separate from image classification.
