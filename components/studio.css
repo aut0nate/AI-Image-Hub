@@ -843,3 +843,11 @@ body:has(.studio) {
   min-height: 32px;
   padding: 5px 0 5px 6px;
 }
+
+@media (max-width: 480px) {
+  .studio .mast header { height: auto; min-height: 66px; padding: 10px 12px; flex-wrap: wrap; }
+  .studio .mast .brand { font-size: 17px; }
+  .studio .mast .brand img { width: 32px; }
+  .studio .mast .row { margin-left: auto; gap: 5px; }
+  .studio .mast .portal-exit:not([hidden]) { padding-inline: 9px; }
+}
