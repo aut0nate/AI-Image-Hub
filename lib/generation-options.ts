@@ -1,4 +1,4 @@
-import { labels, metadata } from "./matching";
+import { labels } from "./matching";
 
 export type Generation = { provider: string; model: string };
 
@@ -13,9 +13,7 @@ export function generationOptions(
   prompt: Generation,
   manual: Partial<Generation>,
 ) {
-  const complete = history.filter(
-    (h) => h.provider && h.model && !sameName(h.provider, "Unknown") && !sameName(h.model, "Unknown"),
-  );
+  const complete = history.filter(validPair);
   const last = complete[0];
   const compatibleModel = !file.model || !prompt.model || sameName(file.model, prompt.model);
   const providerHint = file.provider || (compatibleModel ? prompt.provider : "");
@@ -32,11 +30,28 @@ export function generationOptions(
   return {
     provider,
     model,
-    providers: labels([provider, ...history.map((h) => h.provider), "OpenAI", "Google"]),
+    providers: labels([provider, ...history.map((h) => h.provider)]),
     models: labels([model, ...(provider ? matching : history).map((h) => h.model)]),
     usingHistory: !!(
       (manual.provider === undefined && !providerHint && provider) ||
       (manual.model === undefined && !detected && remembered)
     ),
   };
+}
+
+export type StudioSettings = { choices: Generation[]; fixed: Generation | null };
+
+export function validPair(pair: Generation) {
+  return !!(
+    pair.provider &&
+    pair.model &&
+    !sameName(pair.provider, "Unknown") &&
+    !sameName(pair.model, "Unknown")
+  );
+}
+
+export function uploadChoices({ choices, fixed }: StudioSettings) {
+  return fixed
+    ? [fixed, ...choices.filter((c) => c.provider !== fixed.provider || c.model !== fixed.model)]
+    : choices;
 }

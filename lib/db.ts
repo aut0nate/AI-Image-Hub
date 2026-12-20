@@ -2,7 +2,8 @@ import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
 import { metadata } from "./matching";
-import type { Generation } from "./generation-options";
+import { sameName, validPair, type StudioSettings, type Generation } from "./generation-options";
+import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { getDatabasePath } from "./env";
 import type { GalleryImage, ImageInput, StudioImage, Details } from "./types";
@@ -76,6 +77,9 @@ function openDb() {
           END;
         `);
       }
+      conn.exec(`CREATE TABLE IF NOT EXISTS studio_defaults (
+        id INTEGER PRIMARY KEY CHECK(id = 1), provider TEXT, model TEXT
+      )`);
     })
     .immediate();
   db = conn;
@@ -180,4 +184,72 @@ export function updateImage(id: string, input: Details, version: string) {
 }
 export function deleteImageRecord(id: string, version: string) {
   return openDb().prepare("DELETE FROM images WHERE id=? AND updatedAt=?").run(id, version).changes;
+}
+
+// Keep catalogue changes separate from the metadata recorded on each image.
+export function studioSettings(): StudioSettings {
+  const row = openDb().prepare("SELECT provider, model FROM studio_defaults WHERE id=1").get() as
+    Generation | undefined;
+  const choices: Generation[] = [];
+  for (const pair of generationHistory()) {
+    if (!pair.provider) continue;
+    pair.provider = pair.provider.replace(/\s+/g, " ");
+    pair.model = pair.model.replace(/\s+/g, " ");
+    const provider = choices.find((c) => sameName(c.provider, pair.provider))?.provider ?? pair.provider;
+    if (!choices.some((c) => c.provider === provider && sameName(c.model, pair.model)))
+      choices.push({ ...pair, provider });
+  }
+  // Offer the original starter providers until the owner first saves the catalogue.
+  if (!row)
+    for (const provider of ["OpenAI", "Google"]) {
+      if (!choices.some((c) => sameName(provider, c.provider))) choices.push({ provider, model: "" });
+    }
+  // Saving an upload may change capitalisation without changing the fixed choice.
+  const fixed = row?.provider
+    ? (choices.find((c) => sameName(c.provider, row.provider) && sameName(c.model, row.model)) ?? null)
+    : null;
+  return { choices, fixed };
+}
+
+const pairSchema = z.object({
+  provider: z.string().trim().min(1).max(200),
+  model: z.string().trim().max(200),
+});
+const settingsSchema = z.object({ choices: z.array(pairSchema), fixed: pairSchema.nullable() });
+
+export function saveStudioSettings(input: unknown, previous: StudioSettings) {
+  const parsed = settingsSchema.safeParse(input);
+  if (!parsed.success) return "Check the names. Each must be 200 characters or fewer.";
+  const { choices, fixed } = parsed.data;
+  const providers = new Map<string, string>();
+  const seen = new Set<string>();
+  for (const pair of choices) {
+    pair.provider = metadata(pair.provider).provider;
+    const key = pair.provider.toLowerCase();
+    const id = JSON.stringify([key, pair.model.toLowerCase()]);
+    if (seen.has(id) || (providers.has(key) && providers.get(key) !== pair.provider))
+      return "Use distinct provider names and unique models within each provider.";
+    seen.add(id);
+    providers.set(key, pair.provider);
+  }
+  if (
+    fixed &&
+    (!validPair(fixed) || !choices.some((c) => c.provider === fixed.provider && c.model === fixed.model))
+  )
+    return "Choose an available provider and model.";
+  const conn = openDb();
+  return conn
+    .transaction(() => {
+      const current = studioSettings();
+      if (JSON.stringify(current) !== JSON.stringify(previous))
+        return "Studio choices changed elsewhere. Reload before saving.";
+      conn.exec("DELETE FROM generation_choices");
+      const add = conn.prepare("INSERT INTO generation_choices(provider,model) VALUES (?,?)");
+      for (const pair of choices.reverse()) add.run(pair.provider, pair.model);
+      conn
+        .prepare("INSERT OR REPLACE INTO studio_defaults(id,provider,model) VALUES (1,?,?)")
+        .run(fixed?.provider ?? null, fixed?.model ?? null);
+      return null;
+    })
+    .immediate();
 }

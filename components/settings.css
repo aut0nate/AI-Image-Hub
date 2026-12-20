@@ -1,0 +1,168 @@
+.studio .settings {
+  width: min(720px, 92%);
+  margin: 32px auto 0;
+  fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  section {
+    margin-top: 20px;
+    background: #15161b;
+    border: 1px solid var(--edge);
+    border-radius: 18px;
+    padding: clamp(16px, 3vw, 26px);
+  }
+  h2 {
+    font-size: 19px;
+    letter-spacing: -0.03em;
+  }
+  p,
+  summary span,
+  .settings-save span {
+    color: var(--dim);
+    font-size: 13px;
+  }
+  p {
+    margin-top: 6px;
+  }
+  .bar {
+    flex-wrap: wrap;
+  }
+  .modes {
+    display: flex;
+    gap: 4px;
+    background: #0e0f12;
+    border-radius: 12px;
+    padding: 4px;
+    margin: 20px 0 16px;
+  }
+  .modes button {
+    flex: 1;
+    min-height: 38px;
+    border-radius: 9px;
+    font-size: 13px;
+    white-space: normal;
+  }
+  .modes [aria-pressed="true"] {
+    background: #292d20;
+    color: var(--lime);
+  }
+  .defaults {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 12px;
+  }
+  label {
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+    font-weight: 550;
+    font-size: 13px;
+  }
+  select,
+  input {
+    width: 100%;
+    min-width: 0;
+    padding: 0 12px;
+    height: 44px;
+    background: #101115;
+    border: 1px solid #383941;
+    border-radius: 10px;
+    font-size: 16px;
+  }
+  select:disabled {
+    color: #bdc0cb;
+    opacity: 1;
+  }
+  .add-option {
+    color: var(--lime);
+    font-size: 13px;
+    min-height: 36px;
+  }
+  details {
+    border-top: 1px solid var(--edge);
+  }
+  details:first-of-type {
+    margin-top: 18px;
+  }
+  summary,
+  .entry,
+  .name-form,
+  .settings-save {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  summary {
+    cursor: pointer;
+    list-style: none;
+    min-height: 56px;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary span {
+    margin-left: auto;
+    white-space: nowrap;
+  }
+  summary:focus-visible {
+    outline: 2px solid var(--lime);
+  }
+  details[open] summary svg {
+    transform: rotate(180deg);
+  }
+  details[open] {
+    padding-bottom: 12px;
+  }
+  .entry {
+    justify-content: space-between;
+    min-height: 44px;
+    padding-left: 12px;
+    border-left: 2px solid var(--edge);
+  }
+  strong,
+  .entry span {
+    overflow-wrap: anywhere;
+  }
+  .entry:first-of-type {
+    color: var(--dim);
+    font-size: 13px;
+  }
+  .entry button {
+    width: 40px;
+    height: 42px;
+    color: var(--dim);
+  }
+  .entry button:hover {
+    color: var(--lime);
+  }
+  .name-form {
+    width: 100%;
+    margin: 10px 0;
+  }
+  .settings-save {
+    position: sticky;
+    bottom: 0;
+    justify-content: flex-end;
+    padding: 16px 0 max(16px, env(safe-area-inset-bottom));
+    background: #0e0f12;
+    flex-wrap: wrap;
+  }
+  .settings-save span {
+    margin-right: auto;
+  }
+  @media (max-width: 540px) {
+    .defaults {
+      grid-template-columns: 1fr;
+    }
+    .settings-save span:not(:empty) {
+      width: 100%;
+    }
+    .bar {
+      gap: 4px;
+    }
+  }
+}

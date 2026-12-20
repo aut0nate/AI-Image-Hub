@@ -4,9 +4,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import sharp from "sharp";
-import { generationOptions } from "../lib/generation-options";
+import { generationOptions, uploadChoices } from "../lib/generation-options";
 import {
   generationHistory,
+  studioSettings,
+  saveStudioSettings,
   getImages,
   getImage,
   updateImage,
@@ -82,6 +84,35 @@ test("Manual uploads preserve original prompts, prevent duplicates and keep draf
   assert.deepEqual(generationHistory(), [custom, first]);
   await ingest(image, fields);
   assert.deepEqual(generationHistory(), [first, custom]);
+
+  await t.test("Settings persist independently of images and protect against stale tabs", () => {
+    const before = studioSettings();
+    const original = studioImages();
+    const pinned = { provider: "Google", model: "Nano Banana 2" };
+    const next = { choices: [first, custom, pinned], fixed: pinned };
+    assert.equal(saveStudioSettings(next, before), null);
+    assert.deepEqual(studioSettings(), next);
+    assert.deepEqual(studioImages(), original);
+    assert.match(saveStudioSettings(before, before)!, /changed elsewhere/);
+    assert.match(saveStudioSettings({ ...next, choices: [first] }, next)!, /available/);
+    assert.match(
+      saveStudioSettings({ ...next, choices: [first, pinned, { ...first, model: "gpt image 2" }] }, next)!,
+      /unique/,
+    );
+    const current = studioImages()[0];
+    assert.equal(updateImage(current.id, { ...fields, ...custom }, current.updatedAt), 1);
+    const history = uploadChoices(studioSettings());
+    const blank = { provider: "", model: "" };
+    assert.equal(generationOptions(history, blank, blank, {}).model, pinned.model);
+    assert.equal(generationOptions(history, first, blank, {}).model, first.model);
+    const recent = studioSettings();
+    assert.equal(saveStudioSettings({ ...recent, fixed: null }, recent), null);
+    assert.deepEqual(uploadChoices(studioSettings())[0], custom);
+    const updated = studioImages();
+    assert.equal(saveStudioSettings({ choices: [first], fixed: null }, studioSettings()), null);
+    assert.deepEqual(studioSettings().choices, [first]);
+    assert.deepEqual(studioImages(), updated);
+  });
 });
 
 test("Automatic labels use a stripped preview only with consent and preserve local hints on failure", async (t) => {

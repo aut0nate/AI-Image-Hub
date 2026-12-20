@@ -236,7 +236,11 @@ Sign in at `/admin`. Upload an image, paste the original prompt and check the su
 
 When you save a draft or publish an upload, Studio remembers the provider and model in the owner’s library across devices. Changing either field on an existing image also updates the list. Cancelling, failed uploads and unrelated edits leave the default alone. The initial list comes from existing images, newest first.
 
-For new uploads, file details take priority over labelled prompt lines. If both are missing, Studio uses the last complete pair. When only a provider is known, Studio offers its last used model. Check the suggestions before saving. Choose a different option in either dropdown or use **+ Add** to type a new name. **Done** returns to the list. Saving the image keeps the options even if you later delete the image.
+For new uploads, file details take priority over labelled prompt lines. If both are missing, Studio uses your upload defaults. When only a provider is known, Studio offers its last used model. Check the suggestions before saving. Choose a different option in either dropdown or use **+ Add** to type a new name. **Done** returns to the list. Saving the image keeps the options even if you later delete the image.
+
+Open **Settings** in the Studio header to manage providers and their models without editing images. Expand a provider to add, rename or remove models. Confirm each name with the tick, then select **Save changes**. Changes apply across devices and leave existing images untouched.
+
+**Use last saved** follows the most recently saved complete pair. **Use fixed defaults** keeps your chosen pair even after you save an image with different details. File details, labelled prompt hints and manual choices still take priority. Switch defaults before removing a fixed option.
 
 ### Optional image tagging
 

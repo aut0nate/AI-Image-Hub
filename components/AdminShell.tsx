@@ -8,6 +8,7 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
+  Settings,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -109,6 +110,9 @@ export function AdminShell({
             <Link href="/" aria-label="View gallery" className="gallery-link">
               <span className="wide">View gallery</span>
               <ArrowUpRight />
+            </Link>
+            <Link href="/admin/settings" aria-label="Settings" title="Settings" className="round">
+              <Settings size={18} />
             </Link>
             <form action={logoutAction}>
               <button title="Log out" aria-label="Log out" className="round">

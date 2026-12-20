@@ -427,7 +427,7 @@ export function ImageForm({
                 />
               </div>
               <p className="match" role="status">
-                {choices.usingHistory ? "Using your last saved choice for missing details. " : ""}
+                {choices.usingHistory ? "Using your Studio defaults for missing details. " : ""}
                 New options are remembered when you save.
               </p>
             </div>

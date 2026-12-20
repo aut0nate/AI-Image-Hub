@@ -6,7 +6,8 @@ import path from "node:path";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { clearAdminSession, requireAdmin } from "./auth";
-import { deleteImageRecord, getImage, updateImage } from "./db";
+import type { StudioSettings } from "./generation-options";
+import { saveStudioSettings, deleteImageRecord, getImage, updateImage } from "./db";
 import { getUploadDir } from "./env";
 import { details, ingest, InputError, maxBytes } from "./ingest";
 
@@ -70,4 +71,11 @@ export async function suggestUploadAction(file: File, useAI: boolean) {
   await requireAdmin();
   if (!(file instanceof File) || !file.size || file.size > maxBytes) throw Error("Invalid file");
   return analyseUpload(Buffer.from(await file.arrayBuffer()), file.name, useAI === true);
+}
+
+export async function saveSettingsAction(input: StudioSettings, previous: StudioSettings) {
+  await requireAdmin();
+  const error = saveStudioSettings(input, previous);
+  if (!error) revalidatePath("/admin", "layout");
+  return error;
 }
