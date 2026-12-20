@@ -114,7 +114,7 @@ export function AdminShell({
               <Settings size={18} />
             </Link>
             <form action={logoutAction}>
-              <button title="Log Out" aria-label="Log Out" className="round">
+              <button title="Sign Out" aria-label="Sign Out" className="round">
                 <LogOut />
               </button>
             </form>

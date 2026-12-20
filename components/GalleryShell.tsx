@@ -217,7 +217,7 @@ export function GalleryShell({ images, categories, isAdmin, models }: GalleryShe
           </button>
           {!isAdmin && (
             <Link className="login" href="/login">
-              <LogIn size={16} aria-hidden /> Log In
+              <LogIn size={16} aria-hidden /> Sign In
             </Link>
           )}
         </header>
@@ -298,7 +298,7 @@ export function GalleryShell({ images, categories, isAdmin, models }: GalleryShe
           <div className="apply">
             <button onClick={tag ? resetGallery : reset}>Clear All</button>
             <button className="done" onClick={() => { closeFilters(); restartResults(); }}>
-              Show {results.length} {results.length === 1 ? "image" : "images"}
+              Show {results.length} {results.length === 1 ? "Image" : "Images"}
             </button>
           </div>
         </div>

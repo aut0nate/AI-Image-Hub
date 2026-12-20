@@ -1,4 +1,4 @@
-import { ArrowLeft, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Fingerprint, ArrowRight } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -43,8 +43,9 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           </div>
           {errorMessage ? <p className="error-text">{errorMessage}</p> : null}
           <Link className="button primary login-submit" href="/auth/login" prefetch={false}>
-            <ShieldCheck size={18} />
+            <Fingerprint size={20} aria-hidden="true" />
             Sign In
+            <ArrowRight size={20} aria-hidden="true" />
           </Link>
         </section>
       </div>
