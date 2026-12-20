@@ -19,7 +19,14 @@ import {
 import { analyseUpload } from "../lib/upload-suggestions";
 import { receiveUpload } from "../lib/studio-upload";
 import { details, ingest, maxBytes } from "../lib/ingest";
-import { matchPrompt } from "../lib/matching";
+import { matchPrompt, normaliseTags } from "../lib/matching";
+
+test("Multi-word tags use hyphens while category names retain spaces", () => {
+  assert.deepEqual(normaliseTags([" soft  light ", "Soft-Light", "black and white"]), ["soft-light", "black-and-white"]);
+  const result = matchPrompt("Street photography with film grain");
+  assert.ok(result.tags.includes("film-grain"));
+  assert.ok(result.categories.includes("Street Photography"));
+});
 
 test("Only labelled metadata identifies the model in a prompt", () => {
   const match = matchPrompt("Model: GPT Image 1.5\r\nCinematic photograph");
@@ -43,7 +50,6 @@ test("Manual uploads preserve original prompts, prevent duplicates and keep draf
   const prompt = "  Cinematic cyberpunk city street\nwith neon fog.  ";
   const fields = details(
     {
-      title: "Night",
       prompt,
       ...matchPrompt(prompt),
       model: "GPT Image 2",
@@ -54,6 +60,7 @@ test("Manual uploads preserve original prompts, prevent duplicates and keep draf
   const saved = await ingest(image, fields);
   const row = studioImages()[0];
   assert.equal(saved.id, row.id);
+  assert.ok(!("title" in row));
   assert.equal(row.status, "Draft");
   assert.equal(row.provider, "OpenAI");
   assert.equal(row.originalPrompt, prompt);

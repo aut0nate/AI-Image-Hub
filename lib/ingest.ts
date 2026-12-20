@@ -4,7 +4,7 @@ import path from "node:path";
 import sharp from "sharp";
 import { insertImage } from "./db";
 import { getUploadDir } from "./env";
-import { labels, metadata } from "./matching";
+import { labels, metadata, normaliseTags } from "./matching";
 import type { Details } from "./types";
 
 export const maxBytes = 15 * 1024 * 1024;
@@ -14,7 +14,6 @@ export function formDetails(form: FormData, existing?: Pick<Details, "createdAt"
   const date = value("date");
   return details(
     {
-      title: value("title"),
       prompt: value("prompt").replace(/\r\n/g, "\n"),
       provider: value("provider"),
       model: value("model"),
@@ -29,12 +28,12 @@ export function formDetails(form: FormData, existing?: Pick<Details, "createdAt"
 export function details(input: Omit<Details, "status">, publish: boolean): Details {
   const { provider, model } = metadata(input.provider, input.model);
   const categories = labels(input.categories),
-    tags = labels(input.tags);
+    tags = normaliseTags(input.tags);
   const { prompt, createdAt } = input;
   if (!prompt.trim()) throw new InputError("Enter the original prompt.");
   if (
     prompt.length > 50000 ||
-    [input.title, provider, model].some((v) => v.length > 200) ||
+    [provider, model].some((v) => v.length > 200) ||
     [...categories, ...tags].some((v) => v.length > 80) ||
     categories.length > 30 ||
     tags.length > 60
@@ -52,7 +51,6 @@ export function details(input: Omit<Details, "status">, publish: boolean): Detai
   if (publish && !complete)
     throw new InputError("Add a provider, model and at least one category before publishing.");
   return {
-    title: input.title.trim() || prompt.trim().replace(/\s+/g, " ").slice(0, 54),
     prompt,
     provider,
     model,

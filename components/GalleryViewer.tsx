@@ -10,10 +10,11 @@ type Props = {
   images: GalleryImage[];
   isAdmin: boolean;
   close: () => void;
+  onTag: (tag: string) => void;
   onChange: (image: GalleryImage, index: number) => void;
 };
 
-export function GalleryViewer({ image, images, isAdmin, close, onChange }: Props) {
+export function GalleryViewer({ image, images, isAdmin, close, onChange, onTag }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const index = images.indexOf(image);
   const [expanded, setExpanded] = useState(false);
@@ -77,7 +78,7 @@ export function GalleryViewer({ image, images, isAdmin, close, onChange }: Props
           >
             <Image
               key={image.id}
-              alt={image.title}
+              alt={image.prompt.trim().slice(0, 150)}
               src={image.imagePath}
               width={image.width}
               height={image.height}
@@ -91,10 +92,16 @@ export function GalleryViewer({ image, images, isAdmin, close, onChange }: Props
             <span className="tag">
               {image.provider} · {image.model}
             </span>
-            <h2 id="viewer-title">{image.categories.join(" · ")}</h2>
-            {image.tags.length > 0 && <p>{image.tags.map((t) => "#" + t).join("  ")}</p>}
-            <h3>Prompt</h3>
+            <p className="styles">{image.categories.join(" · ")}</p>
+            <h2 id="viewer-title">Prompt</h2>
             <Prompt text={image.prompt} />
+            {image.tags.length > 0 && (
+              <div className="prompt-tags" role="group" aria-label="Filter by Tag">
+                {image.tags.map((tag) => (
+                  <button key={tag} onClick={() => onTag(tag)}>#{tag}</button>
+                ))}
+              </div>
+            )}
             <Actions image={image} isAdmin={isAdmin} />
           </aside>
         </div>

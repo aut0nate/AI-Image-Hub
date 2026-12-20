@@ -280,14 +280,52 @@ body:has(.hub) {
   color: var(--accent);
   font-size: 13px;
 }
-.hub h2 {
-  font-size: clamp(26px, 4vw, 42px);
-  letter-spacing: -0.05em;
-  line-height: 1.07;
-  margin: 10px 0 24px;
-  color: var(--text);
+.hub .prompt-tags,
+.hub .active-tag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
 }
-.hub h3 {
+.hub .prompt-tags button,
+.hub .active-tag button {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 6px 13px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.hub .prompt-tags {
+  gap: 6px;
+}
+.hub .prompt-tags button,
+.hub .active-tag strong {
+  min-height: 28px;
+  padding: 5px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 550;
+  border-radius: 999px;
+}
+.hub .prompt-tags button:is(:hover, :focus-visible),
+.hub .active-tag button:is(:hover, :focus-visible) {
+  background: var(--accent);
+  color: var(--background);
+}
+.hub .active-tag strong {
+  background: var(--accent-soft);
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.hub .active-tag span {
+  color: var(--muted);
+}
+.hub .active-tag button {
+  margin-left: auto;
+}
+.hub h2 {
   font-size: 14px;
   margin: 0;
   color: var(--text);
@@ -392,9 +430,6 @@ body:has(.hub) {
   }
   .hub .large img {
     max-height: 340px;
-  }
-  .hub h2 {
-    margin: 6px 0 14px;
   }
   .hub .large p {
     font-size: 14px;
@@ -614,9 +649,6 @@ html:has(.hub dialog[open]) {
 @media (max-width: 760px) {
   .hub .original.short {
     -webkit-line-clamp: 3;
-  }
-  .hub h2 {
-    margin-bottom: 10px;
   }
 }
 @media (max-width: 410px) {

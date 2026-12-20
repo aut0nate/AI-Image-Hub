@@ -288,17 +288,11 @@ body:has(.studio) {
     padding: 11px 2px 0;
     min-width: 0;
   }
-  .title,
   .meta {
     display: block;
     white-space: nowrap;
     text-overflow: ellipsis;
     overflow: hidden;
-  }
-  .title {
-    font-size: 16px;
-    letter-spacing: -0.35px;
-    font-weight: 610;
   }
   .meta,
   .muted,
@@ -475,6 +469,11 @@ body:has(.studio) {
     font-size: 12px;
     gap: 6px;
   }
+  .chips:not(.cats) .chip {
+    border-radius: 999px;
+    padding: 3px 9px;
+    min-height: 28px;
+  }
   .cats .chip {
     background: #2b331f;
     color: var(--lime);
@@ -602,9 +601,6 @@ body:has(.studio) {
     .tabs {
       gap: 20px;
     }
-    .grid .title {
-      font-size: 15px;
-    }
   }
   @media (max-width: 560px) {
     .wrap,
@@ -661,9 +657,6 @@ body:has(.studio) {
     .art {
       aspect-ratio: 0.88;
       border-radius: 11px;
-    }
-    .grid .title {
-      font-size: 14px;
     }
     .meta {
       font-size: 12px;

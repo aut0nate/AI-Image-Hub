@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
-import { metadata } from "./matching";
+import { metadata, normaliseTags } from "./matching";
 import { sameName, validPair, type StudioSettings, type Generation } from "./generation-options";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
@@ -92,11 +92,10 @@ type Row = Omit<StudioImage, "categories" | "tags" | "originalPrompt"> & {
   originalPrompt: string | null;
 };
 function publicFields(row: Row): GalleryImage {
-  const { id, title, prompt, provider, model, category, imagePath, width, height, createdAt, updatedAt } =
+  const { id, prompt, provider, model, category, imagePath, width, height, createdAt, updatedAt } =
     row;
   return {
     id,
-    title,
     prompt,
     provider,
     model,
@@ -107,7 +106,7 @@ function publicFields(row: Row): GalleryImage {
     createdAt,
     updatedAt,
     categories: row.categories ? JSON.parse(row.categories) : [category],
-    tags: JSON.parse(row.tags),
+    tags: normaliseTags(JSON.parse(row.tags)),
   };
 }
 function studioFields(row: Row): StudioImage {
@@ -117,7 +116,7 @@ function studioFields(row: Row): StudioImage {
     originalPrompt: row.originalPrompt ?? row.prompt,
   };
 }
-const order = " ORDER BY date(createdAt) DESC, datetime(createdAt) DESC, title ASC";
+const order = " ORDER BY date(createdAt) DESC, datetime(createdAt) DESC, id ASC";
 export function getImages() {
   return (
     openDb()
@@ -165,7 +164,7 @@ export function insertImage(input: ImageInput, digest: string) {
     .prepare(
       `INSERT INTO images
     (id,title,prompt,originalPrompt,provider,model,category,categories,tags,status,imagePath,width,height,createdAt,updatedAt,digest)
-    VALUES (@id,@title,@prompt,@prompt,@provider,@model,@category,@categories,@tags,@status,@imagePath,@width,@height,@createdAt,@updatedAt,@digest)
+    VALUES (@id,'',@prompt,@prompt,@provider,@model,@category,@categories,@tags,@status,@imagePath,@width,@height,@createdAt,@updatedAt,@digest)
     ON CONFLICT(digest) DO NOTHING`,
     )
     .run({ ...fields(input), id, digest });
@@ -176,7 +175,7 @@ export function insertImage(input: ImageInput, digest: string) {
 export function updateImage(id: string, input: Details, version: string) {
   return openDb()
     .prepare(
-      `UPDATE images SET title=@title,originalPrompt=coalesce(originalPrompt,prompt),prompt=@prompt,
+      `UPDATE images SET originalPrompt=coalesce(originalPrompt,prompt),prompt=@prompt,
     provider=@provider,model=@model,category=@category,categories=@categories,tags=@tags,status=@status,
     createdAt=@createdAt,updatedAt=@updatedAt WHERE id=@id AND updatedAt=@version`,
     )
