@@ -100,9 +100,9 @@ export function GalleryShell({ images, categories, isAdmin, models }: GalleryShe
   const activeCount = activeCategories.length + activeModels.length + formats.length;
   const terms = query.toLowerCase().trim().split(/\s+/);
   const results = images.filter((image) => {
-    const text = [image.title, image.prompt, image.category, image.model, image.provider].join(" ").toLowerCase();
+    const text = [image.title, image.prompt, ...image.categories, ...image.tags, image.model, image.provider].join(" ").toLowerCase();
     return (
-      (!activeCategories.length || activeCategories.includes(image.category)) &&
+      (!activeCategories.length || image.categories.some((c) => activeCategories.includes(c))) &&
       (!activeModels.length || activeModels.includes(image.model)) &&
       (!formats.length || formats.includes(formatOf(image))) &&
       terms.every((term) => text.includes(term))
@@ -112,7 +112,7 @@ export function GalleryShell({ images, categories, isAdmin, models }: GalleryShe
     const ranks = new Map(order.map((key, i) => [key, i]));
     results.sort((a, b) => (ranks.get(a.id) ?? 0) - (ranks.get(b.id) ?? 0));
   }
-  // getCategories returns styles in descending order of image count.
+  // The gallery ranks styles in descending order of image count.
   const slots = width < 365 ? 1
     : width < 400 ? 2
     : width < 490 ? 3

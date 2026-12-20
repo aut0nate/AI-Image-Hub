@@ -1,3 +1,5 @@
+import { isPublished } from "@/lib/db";
+import { getAdminSession } from "@/lib/auth";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { notFound } from "next/navigation";
@@ -37,12 +39,14 @@ export async function GET(request: Request, { params }: UploadRouteProps) {
     notFound();
   }
 
+  const published = isPublished("/uploads/" + filename);
+  if (!published && !(await getAdminSession())) notFound();
   const filePath = path.join(/* turbopackIgnore: true */ getUploadDir(), filename);
 
   try {
     const file = await fs.readFile(filePath);
     const headers: Record<string, string> = {
-      "Cache-Control": "public, max-age=31536000, immutable",
+      "Cache-Control": published ? "public, max-age=31536000, immutable" : "private, no-store",
       "Content-Type": contentType
     };
 

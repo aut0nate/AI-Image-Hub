@@ -1,194 +1,280 @@
 "use client";
-
-import { Edit, LogOut, Plus, Search, SlidersHorizontal, Trash2 } from "lucide-react";
-import Image from "next/image";
+import {
+  ArrowUpRight,
+  ArrowDownWideNarrow,
+  LayoutGrid,
+  List,
+  LogOut,
+  Plus,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { deleteImageAction, logoutAction } from "@/lib/actions";
-import { formatDate } from "@/lib/format";
-import type { GalleryImage } from "@/lib/types";
+import { useRouter } from "next/navigation";
+import { useState, useEffect } from "react";
+import { logoutAction } from "@/lib/actions";
+import { labels, metadata } from "@/lib/matching";
+import type { StudioImage } from "@/lib/types";
+import { ImageForm } from "./ImageForm";
+import "./studio.css";
 
-type AdminShellProps = {
-  categories: string[];
-  images: GalleryImage[];
-  models: string[];
-};
-
-export function AdminShell({ categories, images, models }: AdminShellProps) {
-  const [activeCategories, setActiveCategories] = useState<string[]>([]);
-  const [activeModels, setActiveModels] = useState<string[]>([]);
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [searchText, setSearchText] = useState("");
-  const activeFilterCount = activeCategories.length + activeModels.length;
-
-  const filteredImages = useMemo(() => {
-    const searchKeywords = searchText
-      .trim()
-      .toLowerCase()
-      .split(/\s+/)
-      .filter(Boolean);
-
-    return images.filter((image) => {
-      const categoryMatches = activeCategories.length === 0 || activeCategories.includes(image.category);
-      const modelMatches = activeModels.length === 0 || activeModels.includes(image.model);
-      const searchableText = `${image.title} ${image.prompt} ${image.provider} ${image.model} ${image.category}`.toLowerCase();
-      const searchMatches = searchKeywords.every((keyword) => searchableText.includes(keyword));
-      return categoryMatches && modelMatches && searchMatches;
-    });
-  }, [activeCategories, activeModels, images, searchText]);
-
-  function toggleCategory(category: string) {
-    setActiveCategories((currentCategories) =>
-      currentCategories.includes(category)
-        ? currentCategories.filter((currentCategory) => currentCategory !== category)
-        : [...currentCategories, category]
+const tabs = ["All images", "Published", "Draft", "Needs review"];
+export function AdminShell({
+  images,
+  initial,
+  local,
+}: {
+  images: StudioImage[];
+  initial?: string;
+  local: boolean;
+}) {
+  const router = useRouter();
+  const [auto, setAuto] = useState(false);
+  const [editing, setEditing] = useState<StudioImage | "new" | undefined>(
+    initial === "new" ? "new" : images.find((i) => i.id === initial),
+  );
+  const [tab, setTab] = useState("All images");
+  const [query, setQuery] = useState("");
+  const [list, setList] = useState(false);
+  const [reverse, setReverse] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [filters, setFilters] = useState<Record<string, string[]>>({});
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 3500);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  function reset() {
+    setTab(tabs[0]);
+    setQuery("");
+    setFilters({});
+    setOpen(false);
+    setReverse(false);
+  }
+  function close(message?: string) {
+    setEditing(undefined);
+    if (initial) router.replace("/admin", { scroll: false });
+    if (message) {
+      setNotice(message);
+      router.refresh();
+    }
+  }
+  const terms = query.toLowerCase().trim().split(/\s+/);
+  const groups: Record<string, (i: StudioImage) => string[]> = {
+    Provider: (i) => [metadata(i.provider).provider],
+    Model: (i) => [i.model],
+    Categories: (i) => i.categories,
+    Tags: (i) => i.tags,
+  };
+  const matches = images.filter((i) => {
+    if (tab !== tabs[0] && i.status !== tab) return false;
+    const text = [
+      i.title,
+      i.prompt,
+      i.originalPrompt,
+      i.provider,
+      metadata(i.provider).provider,
+      i.model,
+      ...i.categories,
+      ...i.tags,
+    ]
+      .join(" ")
+      .toLowerCase();
+    return (
+      terms.every((t) => text.includes(t)) &&
+      Object.entries(filters).every(
+        ([key, chosen]) =>
+          !chosen.length ||
+          chosen.some((v) => groups[key](i).some((label) => label.toLowerCase() === v.toLowerCase())),
+      )
     );
-  }
-
-  function toggleModel(model: string) {
-    setActiveModels((currentModels) =>
-      currentModels.includes(model)
-        ? currentModels.filter((currentModel) => currentModel !== model)
-        : [...currentModels, model]
-    );
-  }
-
-  function clearFilters() {
-    setActiveCategories([]);
-    setActiveModels([]);
-    setSearchText("");
-  }
-
+  });
+  if (reverse) matches.reverse();
+  const count = Object.values(filters).flat().length;
   return (
-    <main className="page-shell">
-      <div className="admin-shell">
-        <section className="admin-panel">
-          <div className="topbar-actions">
-            <Link className="button primary" href="/admin/new">
-              <Plus size={16} />
-              Upload Image
-            </Link>
-            <Link className="button" href="/">
-              View Gallery
+    <div className="studio">
+      <div className="mast">
+        <header>
+          <button className="brand" onClick={reset} title="Reset library">
+            <img src="/brand/ai-art-hub-logo.png" alt="" />
+            Studio{local && <span className="preview">Local</span>}
+          </button>
+          <div className="row">
+            <Link href="/" aria-label="View gallery" className="gallery-link">
+              <span className="wide">View gallery</span>
+              <ArrowUpRight />
             </Link>
             <form action={logoutAction}>
-              <button className="button" type="submit">
-                <LogOut size={16} style={{ transform: "scaleX(-1)" }} />
-                Log Out
+              <button title="Log out" aria-label="Log out" className="round">
+                <LogOut />
               </button>
             </form>
           </div>
-          <div>
-            <div className="panel-kicker">Admin</div>
-            <h1>Manage Images</h1>
+        </header>
+      </div>
+      <main className="wrap">
+        <div className="bar heading">
+          <h1>
+            Image library <span className="count">{images.length + " images"}</span>
+          </h1>
+          <div className="row">
+            <button className="btn primary" onClick={() => setEditing("new")}>
+              <Plus />
+              Upload<span className="wide">image</span>
+            </button>
           </div>
-          <div className="admin-unified-filter">
-            <div className="search-input-wrap">
-              <Search aria-hidden="true" size={16} />
-              <input
-                aria-label="Search"
-                autoComplete="off"
-                onChange={(event) => setSearchText(event.target.value)}
-                placeholder="Search text"
-                type="search"
-                value={searchText}
-              />
-            </div>
-            <div className="filter-menu">
+        </div>
+        <div className="tabs">
+          {tabs.map((t) => (
+            <button
+              key={t}
+              className={tab === t ? "on" : ""}
+              aria-pressed={tab === t}
+              onClick={() => setTab(t)}
+            >
+              {t === "Draft" ? "Drafts" : t}
+              {t !== tabs[0] && <b>{images.filter((i) => i.status === t).length}</b>}
+            </button>
+          ))}
+        </div>
+        <div className="row tools">
+          <label className="search">
+            <Search />
+            <input
+              type="search"
+              aria-label="Search library"
+              placeholder="Search library"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <button className="btn" aria-label="Filters" aria-expanded={open} onClick={() => setOpen(!open)}>
+            <SlidersHorizontal />
+            <span className="wide">Filters</span>
+            {count > 0 && <b>{count}</b>}
+          </button>
+          <button
+            className="btn"
+            aria-label={reverse ? "Show newest first" : "Show oldest first"}
+            onClick={() => setReverse(!reverse)}
+          >
+            <ArrowDownWideNarrow style={{ transform: reverse ? "scaleY(-1)" : undefined }} />
+            <span className="wide">{reverse ? "Oldest" : "Newest"} first</span>
+          </button>
+          <div className="mode">
+            {[LayoutGrid, List].map((Icon, i) => (
               <button
-                aria-expanded={filtersOpen}
-                className={`button filter-toggle ${activeFilterCount > 0 ? "active" : ""}`}
-                onClick={() => setFiltersOpen((isOpen) => !isOpen)}
-                type="button"
+                key={i}
+                aria-label={i ? "List view" : "Grid view"}
+                className={!!i === list ? "on" : ""}
+                onClick={() => setList(!!i)}
               >
-                <SlidersHorizontal size={16} />
-                Filters
-                {activeFilterCount > 0 ? <span className="filter-count">{activeFilterCount}</span> : null}
+                <Icon />
               </button>
-              {filtersOpen ? (
-                <div className="filter-menu-panel">
-                  <div className="filter-menu-group">
-                    <div className="filter-menu-heading">
-                      <span>Category</span>
-                      <button className="text-button" onClick={() => setActiveCategories([])} type="button">
-                        All
-                      </button>
-                    </div>
-                    <div className="filter-row" aria-label="Filter images by category">
-                      {categories.map((category) => (
-                        <button
-                          className={`chip ${activeCategories.includes(category) ? "active" : ""}`}
-                          key={category}
-                          onClick={() => toggleCategory(category)}
-                          type="button"
-                        >
-                          {category}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="filter-menu-group">
-                    <div className="filter-menu-heading">
-                      <span>Model</span>
-                      <button className="text-button" onClick={() => setActiveModels([])} type="button">
-                        All
-                      </button>
-                    </div>
-                    <div className="filter-row" aria-label="Filter images by model">
-                      {models.map((model) => (
-                        <button
-                          className={`chip ${activeModels.includes(model) ? "active" : ""}`}
-                          key={model}
-                          onClick={() => toggleModel(model)}
-                          type="button"
-                        >
-                          {model}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="filter-menu-actions">
-                    <button className="button" onClick={() => setFiltersOpen(false)} type="button">
-                      Apply
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-            </div>
-            {activeFilterCount > 0 || searchText ? (
-              <button className="button" onClick={clearFilters} type="button">
-                Clear
-              </button>
-            ) : null}
-          </div>
-          <div className="admin-list">
-            {filteredImages.map((image) => (
-              <article className="admin-row" key={image.id}>
-                <Image alt="" height={72} loading="lazy" quality={60} sizes="72px" src={image.imagePath} width={72} />
-                <div>
-                  <p className="admin-row-title">{image.title}</p>
-                  <p className="admin-row-meta">
-                    {image.category} · {image.provider} · {image.model} · {formatDate(image.createdAt)}
-                  </p>
-                </div>
-                <div className="row-actions">
-                  <Link className="button" href={`/admin/images/${image.id}/edit`}>
-                    <Edit size={15} />
-                    Edit
-                  </Link>
-                  <form action={deleteImageAction.bind(null, image.id)}>
-                    <button className="button danger" type="submit">
-                      <Trash2 size={15} />
-                      Delete
-                    </button>
-                  </form>
-                </div>
-              </article>
             ))}
           </div>
-          {filteredImages.length === 0 ? <p className="admin-empty">No images match these filters yet.</p> : null}
+        </div>
+        {open && (
+          <div className="filters">
+            {Object.entries(groups).map(([key, get]) => (
+              <label key={key}>
+                <select
+                  className="field"
+                  aria-label={key}
+                  value=""
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    if (value) setFilters({ ...filters, [key]: labels([...(filters[key] || []), value]) });
+                  }}
+                >
+                  <option value="">{key}</option>
+                  {labels(images.flatMap(get))
+                    .sort()
+                    .map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                </select>
+              </label>
+            ))}
+            <button
+              onClick={() => {
+                setFilters({});
+                setQuery("");
+              }}
+            >
+              Clear filters
+            </button>
+            {Object.entries(filters).flatMap(([key, values]) =>
+              values.map((v) => (
+                <button
+                  key={key + v}
+                  className="chip"
+                  onClick={() => setFilters({ ...filters, [key]: values.filter((t) => t !== v) })}
+                >
+                  {v} ×
+                </button>
+              )),
+            )}
+          </div>
+        )}
+        <section className={"grid" + (list ? " list" : "")} aria-label="Images">
+          {matches.map((i) => {
+            const state = (
+              <>
+                <i
+                  className={
+                    "dot " + (i.status === "Draft" ? "draft" : i.status === "Needs review" ? "review" : "")
+                  }
+                />
+                {i.status}
+              </>
+            );
+            return (
+              <button className="card" key={i.id} onClick={() => setEditing(i)}>
+                <div className="art">
+                  <img alt="" loading="lazy" src={i.imagePath} />
+                  <span className="pill">{state}</span>
+                </div>
+                <div className="caption">
+                  <div className="bar">
+                    <span className="title">{i.title}</span>
+                    {!list && (
+                      <span className="muted">
+                        <ArrowUpRight />
+                      </span>
+                    )}
+                  </div>
+                  <span className="meta">
+                    {i.categories[0] || "Uncategorised"}
+                    {i.categories.length > 1 ? " +" + (i.categories.length - 1) : ""} ·{" "}
+                    {i.model || "Model missing"}
+                  </span>
+                </div>
+                {list && <span className="flag row">{state}</span>}
+              </button>
+            );
+          })}
+          {!matches.length && <div className="empty">No matching images. </div>}
         </section>
-      </div>
-    </main>
+        <footer>
+          © {new Date().getFullYear()} <a href="https://nathandarker.it">Nathan Darker</a>
+        </footer>
+      </main>
+      {editing && (
+        <ImageForm
+          auto={auto}
+          setAuto={setAuto}
+          image={editing === "new" ? undefined : editing}
+          images={images}
+          close={close}
+        />
+      )}
+      {notice && (
+        <div role="status" className="toast">
+          {notice}
+        </div>
+      )}
+    </div>
   );
 }
