@@ -96,13 +96,13 @@ export function StudioSettingsPage({ initial }: { initial: StudioSettings }) {
           required
           maxLength={200}
         />
-        <button className="round" aria-label={"Confirm " + item.kind}>
+        <button className="round" aria-label={item.kind === "model" ? "Confirm Model" : "Confirm Provider"}>
           <Check size={17} />
         </button>
         <button
           className="round"
           type="button"
-          aria-label="Cancel name"
+          aria-label="Cancel Name"
           onClick={() => {
             setEditor(undefined);
             setError("");
@@ -116,7 +116,7 @@ export function StudioSettingsPage({ initial }: { initial: StudioSettings }) {
 
   function controls(provider: string, model?: string) {
     const kind = model ? "model" : "provider";
-    const name = kind + " " + (model ?? provider);
+    const name = (model ? "Model" : "Provider") + " " + (model ?? provider);
     return (
       <div className="row">
         <button aria-label={"Rename " + name} title="Rename" onClick={() => edit({ kind, provider, model })}>
@@ -124,7 +124,7 @@ export function StudioSettingsPage({ initial }: { initial: StudioSettings }) {
         </button>
         <button
           aria-label={"Remove " + name}
-          title="Remove from list"
+          title="Remove from List"
           onClick={() => remove(provider, model)}
         >
           <Trash2 size={16} />
@@ -163,18 +163,18 @@ export function StudioSettingsPage({ initial }: { initial: StudioSettings }) {
         <h1>Settings</h1>
         <fieldset disabled={pending}>
           <section>
-            <h2>Upload defaults</h2>
+            <h2>Upload Defaults</h2>
             <p>Studio fills in missing details after checking the image and prompt.</p>
             <div className="modes">
               <button aria-pressed={!fixed} onClick={() => change({ choices, fixed: null })}>
-                Use last saved
+                Use Last Saved
               </button>
               <button
                 aria-pressed={!!fixed}
                 disabled={!available.length}
                 onClick={() => change({ choices, fixed: selected })}
               >
-                Use fixed defaults
+                Use Fixed Defaults
               </button>
             </div>
             {selected ? (
@@ -221,10 +221,10 @@ export function StudioSettingsPage({ initial }: { initial: StudioSettings }) {
           </section>
           <section>
             <div className="bar">
-              <h2>Providers and models</h2>
+              <h2>Providers and Models</h2>
               <button className="add-option" onClick={() => edit({ kind: "provider", provider: "" })}>
                 <Plus size={16} />
-                Add provider
+                Add Provider
               </button>
             </div>
             <p>Renaming or removing an option leaves existing images unchanged.</p>
@@ -253,7 +253,7 @@ export function StudioSettingsPage({ initial }: { initial: StudioSettings }) {
                     nameForm(active)
                   ) : (
                     <div className="entry">
-                      <span>Provider name</span>
+                      <span>Provider Name</span>
                       {controls(provider)}
                     </div>
                   )}
@@ -274,7 +274,7 @@ export function StudioSettingsPage({ initial }: { initial: StudioSettings }) {
                   ) : (
                     <button className="add-option" onClick={() => edit({ kind: "model", provider })}>
                       <Plus size={16} />
-                      Add model
+                      Add Model
                     </button>
                   )}
                 </details>
@@ -299,7 +299,7 @@ export function StudioSettingsPage({ initial }: { initial: StudioSettings }) {
             </button>
           )}
           <button className="btn primary" disabled={pending || !dirty || !!editor} onClick={save}>
-            {pending ? "Saving…" : "Save changes"}
+            {pending ? "Saving…" : "Save Changes"}
           </button>
         </div>
       </main>

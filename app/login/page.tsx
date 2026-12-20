@@ -21,7 +21,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
     <main className="login-page">
       <Link className="login-back" href="/">
         <ArrowLeft size={17} />
-        Back to gallery
+        Back to Gallery
       </Link>
       <div className="login-shell">
         <section className="login-panel" aria-labelledby="login-heading">
@@ -44,7 +44,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           {errorMessage ? <p className="error-text">{errorMessage}</p> : null}
           <Link className="button primary login-submit" href="/auth/login" prefetch={false}>
             <ShieldCheck size={18} />
-            Sign in
+            Sign In
           </Link>
         </section>
       </div>

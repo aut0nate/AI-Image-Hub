@@ -181,7 +181,7 @@ export function GalleryShell({ images, categories, isAdmin, models }: GalleryShe
             <button
               type="button"
               onClick={resetGallery}
-              aria-label="AI Image Hub – reset gallery and show newest images first"
+              aria-label="AI Image Hub – Reset Gallery and Show Newest Images First"
             >
               <Image alt="" src="/brand/ai-art-hub-logo.png" width={46} height={46} priority />
             </button>
@@ -212,7 +212,7 @@ export function GalleryShell({ images, categories, isAdmin, models }: GalleryShe
           </button>
           {!isAdmin && (
             <Link className="login" href="/login">
-              <LogIn size={16} aria-hidden /> Log in
+              <LogIn size={16} aria-hidden /> Log In
             </Link>
           )}
         </header>
@@ -246,7 +246,7 @@ export function GalleryShell({ images, categories, isAdmin, models }: GalleryShe
                 aria-controls="gallery-styles"
                 onClick={() => setExpanded(!expanded)}
               >
-                <span>{expanded ? "Fewer" : "More"}<span className="styles-label"> styles</span></span>
+                <span>{expanded ? "Fewer" : "More"}<span className="styles-label"> Styles</span></span>
                 <ChevronDown size={15} aria-hidden />
               </button>
             )}
@@ -266,7 +266,7 @@ export function GalleryShell({ images, categories, isAdmin, models }: GalleryShe
             </button>
             <button
               className="density"
-              aria-label="Compact grid"
+              aria-label="Compact Grid"
               aria-pressed={compact}
               onClick={() => setCompact(!compact)}
             >
@@ -301,7 +301,7 @@ export function GalleryShell({ images, categories, isAdmin, models }: GalleryShe
               <button
                 className="tile"
                 key={image.id}
-                aria-label={"View prompt for " + image.title}
+                aria-label={"View Prompt for " + image.title}
                 onClick={() => window.history.pushState({ fromGallery: true }, "", imageUrl(image.id))}
               >
                 <Image
