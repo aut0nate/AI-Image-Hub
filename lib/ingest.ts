@@ -9,6 +9,23 @@ import type { Details } from "./types";
 
 export const maxBytes = 15 * 1024 * 1024;
 export class InputError extends Error {}
+export function formDetails(form: FormData, existing?: Pick<Details, "createdAt" | "status">) {
+  const value = (key: string) => String(form.get(key) ?? "");
+  const date = value("date");
+  return details(
+    {
+      title: value("title"),
+      prompt: value("prompt").replace(/\r\n/g, "\n"),
+      provider: value("provider"),
+      model: value("model"),
+      categories: form.getAll("categories").map(String),
+      tags: form.getAll("tags").map(String),
+      createdAt: existing?.createdAt.slice(0, 10) === date ? existing.createdAt : date + "T12:00:00.000Z",
+    },
+    existing?.status === "Published" || value("intent") === "publish",
+  );
+}
+
 export function details(input: Omit<Details, "status">, publish: boolean): Details {
   const { provider, model } = metadata(input.provider, input.model);
   const categories = labels(input.categories),
