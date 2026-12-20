@@ -37,7 +37,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             <div className="login-brand-copy">
               <p className="login-site-name">AI Image Hub</p>
               <h1 id="login-heading" className="login-tagline">
-                Sign in to your gallery
+                Sign In to Your Gallery
               </h1>
             </div>
           </div>
