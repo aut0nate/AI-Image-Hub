@@ -2,7 +2,7 @@
 import { Check, ImagePlus, Sparkles, Trash2, X } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { deleteImageAction, saveImageAction } from "@/lib/actions";
-import { matchPrompt, labels, metadata, promptMetadata } from "@/lib/matching";
+import { matchPrompt, labels, normaliseTags, metadata, promptMetadata } from "@/lib/matching";
 import { generationOptions, sameName, type Generation } from "@/lib/generation-options";
 import type { StudioImage } from "@/lib/types";
 
@@ -38,8 +38,9 @@ function Chips({
 }) {
   const label = name === "categories" ? "category" : "tag";
   const [entry, setEntry] = useState("");
+  const normalise = name === "tags" ? normaliseTags : labels;
   function add() {
-    if (entry.trim()) onChange(labels([...values, ...entry.split(",")]));
+    if (entry.trim()) onChange(normalise([...values, ...entry.split(",")]));
     setEntry("");
   }
   return (
@@ -75,7 +76,7 @@ function Chips({
           }}
         />
         <datalist id={name + "-options"}>
-          {labels(choices)
+          {normalise(choices)
             .filter((v) => !values.includes(v))
             .map((v) => (
               <option key={v}>{v}</option>
@@ -215,7 +216,7 @@ export function ImageForm({
       if (request.current !== id) return;
       setDetected({ provider: result.provider, model: result.model });
       setCats((v) => labels([...v, ...result.categories]));
-      setTags((v) => labels([...v, ...result.tags]));
+      setTags((v) => normaliseTags([...v, ...result.tags]));
       previous.current = result;
       setFeedback(result.message);
     } catch (error) {
@@ -249,7 +250,7 @@ export function ImageForm({
   function suggest() {
     const result = matchPrompt(prompt);
     setCats(labels([...cats, ...result.categories]));
-    setTags(labels([...tags, ...result.tags]));
+    setTags(normaliseTags([...tags, ...result.tags]));
     setMatched(
       result.categories.length +
         " categories and " +
@@ -269,7 +270,8 @@ export function ImageForm({
       ] as const) {
         const extra = String(data.get(key) || "").split(",");
         data.delete(key);
-        for (const v of labels([...values, ...extra])) data.append(key, v);
+        const normalise = key === "tags" ? normaliseTags : labels;
+        for (const v of normalise([...values, ...extra])) data.append(key, v);
       }
       if (image) {
         data.set("id", image.id);
@@ -403,16 +405,6 @@ export function ImageForm({
             )}
           </div>
           <div className="details">
-            <label>
-              Title
-              <input
-                name="title"
-                maxLength={200}
-                className="field"
-                placeholder="Leave blank to use the prompt"
-                defaultValue={image?.title}
-              />
-            </label>
             <div>
               <div className="bar">
                 <label htmlFor="prompt">Prompt</label>

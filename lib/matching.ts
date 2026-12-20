@@ -16,6 +16,14 @@ const subjects =
   "fog snow neon city night street portrait rain umbrella star robot cat dog space temple blue orange red fantasy abstract surreal samurai forest sunset landscape ocean mountain dragon flower futuristic architecture monochrome anime"
     .split(" ")
     .concat(["film grain", "black and white", "long exposure", "soft light", "negative space"]);
+export function tagSlug(value: string) {
+  return value.trim().replace(/\s+/g, "-");
+}
+
+export function normaliseTags(items: string[]) {
+  return labels(items.map(tagSlug));
+}
+
 export function labels(items: string[]) {
   const seen = new Set<string>();
   return items
@@ -39,7 +47,7 @@ export function matchPrompt(prompt: string) {
   return {
     ...promptMetadata(prompt),
     categories: Object.keys(styles).filter((name) => styles[name].test(prompt)),
-    tags: subjects.filter((word) => new RegExp("\\b" + word + "s?\\b", "i").test(prompt)),
+    tags: normaliseTags(subjects.filter((word) => new RegExp("\\b" + word + "s?\\b", "i").test(prompt))),
   };
 }
 

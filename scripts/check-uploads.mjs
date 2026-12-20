@@ -23,7 +23,7 @@ if (!fs.existsSync(uploadDir)) {
 
 const db = new Database(databasePath, { readonly: true });
 const rows = db
-  .prepare("SELECT id, title, imagePath FROM images ORDER BY date(createdAt) DESC, datetime(createdAt) DESC, title ASC")
+  .prepare("SELECT id, imagePath FROM images ORDER BY date(createdAt) DESC, datetime(createdAt) DESC, id ASC")
   .all();
 
 const missingUploads = rows.filter((image) => {
@@ -41,7 +41,7 @@ console.log(`Missing upload files: ${missingUploads.length}`);
 if (missingUploads.length > 0) {
   console.log("");
   for (const image of missingUploads) {
-    console.log(`- ${image.imagePath} (${image.title})`);
+    console.log(`- ${image.imagePath} (${image.id})`);
   }
   process.exit(1);
 }

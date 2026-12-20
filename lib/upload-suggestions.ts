@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { z } from "zod";
-import { labels, metadata } from "./matching";
+import { labels, metadata, normaliseTags } from "./matching";
 
 const result = z.object({
   categories: z.array(z.string().min(1).max(60)).min(1).max(5),
@@ -105,7 +105,7 @@ export async function analyseUpload(bytes: Buffer, filename: string, useAI: bool
     return {
       ...hints,
       categories: labels(data.categories),
-      tags: labels(data.tags),
+      tags: normaliseTags(data.tags),
       message: "OpenAI suggested labels. Review them before saving.",
     };
   } catch {

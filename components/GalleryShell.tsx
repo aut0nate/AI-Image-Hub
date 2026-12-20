@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { GalleryImage } from "@/lib/types";
+import { tagSlug } from "@/lib/matching";
 import { GalleryViewer } from "./GalleryViewer";
 import "./gallery.css";
 
@@ -95,13 +96,16 @@ export function GalleryShell({ images, categories, isAdmin, models }: GalleryShe
   const width = useSyncExternalStore(watchWidth, viewportWidth, () => 1280);
   const base = width < 600 ? 2 : width < 960 ? 3 : 4;
   const count = base + Number(compact);
-  const id = useSearchParams().get("image");
+  const params = useSearchParams();
+  const id = params.get("image");
+  const tag = tagSlug(params.get("tag") ?? "");
   const selected = images.find((image) => image.id === id);
   const activeCount = activeCategories.length + activeModels.length + formats.length;
   const terms = query.toLowerCase().trim().split(/\s+/);
   const results = images.filter((image) => {
-    const text = [image.title, image.prompt, ...image.categories, ...image.tags, image.model, image.provider].join(" ").toLowerCase();
+    const text = [image.prompt, ...image.categories, ...image.tags, image.model, image.provider].join(" ").toLowerCase();
     return (
+      (!tag || image.tags.some((value) => value.toLowerCase() === tag.toLowerCase())) &&
       (!activeCategories.length || image.categories.some((c) => activeCategories.includes(c))) &&
       (!activeModels.length || activeModels.includes(image.model)) &&
       (!formats.length || formats.includes(formatOf(image))) &&
@@ -148,6 +152,7 @@ export function GalleryShell({ images, categories, isAdmin, models }: GalleryShe
     window.scrollTo({ top: 0, behavior: "instant" });
   }
   function reset() {
+    if (tag) window.history.replaceState(null, "", "/");
     setCategories([]);
     setModels([]);
     setFormats([]);
@@ -224,7 +229,7 @@ export function GalleryShell({ images, categories, isAdmin, models }: GalleryShe
         )}
         <nav aria-label="Browse the gallery">
           <div className="topics" id="gallery-styles">
-            <button aria-pressed={!activeCategories.length} onClick={() => { setCategories([]); restartResults(); }}>
+            <button aria-pressed={!tag && !activeCategories.length} onClick={tag ? resetGallery : () => { setCategories([]); restartResults(); }}>
               All
             </button>
             {quick.map((value) => (
@@ -274,6 +279,13 @@ export function GalleryShell({ images, categories, isAdmin, models }: GalleryShe
             </button>
           </div>
         </nav>
+        {tag && (
+          <div className="active-tag">
+            <strong>#{tag}</strong>
+            <span>{results.length} {results.length === 1 ? "image" : "images"}</span>
+            <button onClick={resetGallery}>Clear Tags</button>
+          </div>
+        )}
         <div id="gallery-filters" className="options" hidden={!open}>
           <FilterGroup label="Style" options={categories} active={activeCategories} onChange={setCategories} />
           <FilterGroup label="Model" options={models} active={activeModels} onChange={setModels} />
@@ -284,7 +296,7 @@ export function GalleryShell({ images, categories, isAdmin, models }: GalleryShe
             onChange={setFormats}
           />
           <div className="apply">
-            <button onClick={reset}>Clear All</button>
+            <button onClick={tag ? resetGallery : reset}>Clear All</button>
             <button className="done" onClick={() => { closeFilters(); restartResults(); }}>
               Show {results.length} {results.length === 1 ? "image" : "images"}
             </button>
@@ -301,11 +313,11 @@ export function GalleryShell({ images, categories, isAdmin, models }: GalleryShe
               <button
                 className="tile"
                 key={image.id}
-                aria-label={"View Prompt for " + image.title}
+                aria-label={"View Prompt for " + image.prompt.trim().slice(0, 100)}
                 onClick={() => window.history.pushState({ fromGallery: true }, "", imageUrl(image.id))}
               >
                 <Image
-                  alt={image.title}
+                  alt={image.prompt.trim().slice(0, 100)}
                   src={image.imagePath}
                   width={image.width}
                   height={image.height}
@@ -330,7 +342,7 @@ export function GalleryShell({ images, categories, isAdmin, models }: GalleryShe
         <div className="empty">
           <p>{images.length ? "No images match your search or filters." : "No images yet."}</p>
           {images.length > 0 && (
-            <button className="reset" onClick={reset}>
+            <button className="reset" onClick={tag ? resetGallery : reset}>
               Clear Search and Filters
             </button>
           )}
@@ -356,6 +368,10 @@ export function GalleryShell({ images, categories, isAdmin, models }: GalleryShe
           images={results.includes(selected) ? results : images}
           isAdmin={isAdmin}
           close={closeImage}
+          onTag={(value) => {
+            resetGallery();
+            window.history.replaceState(null, "", "/?" + new URLSearchParams({ tag: value }));
+          }}
           onChange={(next, index) => {
             if (index >= limit) setLimit(index + 1);
             window.history.replaceState({ fromGallery: window.history.state?.fromGallery }, "", imageUrl(next.id));

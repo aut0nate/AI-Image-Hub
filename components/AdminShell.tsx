@@ -76,7 +76,6 @@ export function AdminShell({
   const matches = images.filter((i) => {
     if (tab !== tabs[0] && i.status !== tab) return false;
     const text = [
-      i.title,
       i.prompt,
       i.originalPrompt,
       i.provider,
@@ -240,20 +239,12 @@ export function AdminShell({
               </>
             );
             return (
-              <button className="card" key={i.id} onClick={() => setEditing(i)}>
+              <button className="card" aria-label={`Edit Image: ${i.prompt.trim().slice(0, 100)} (${state})`} key={i.id} onClick={() => setEditing(i)}>
                 <div className="art">
                   <img alt="" loading="lazy" src={i.imagePath} />
                   <span className="pill">{state}</span>
                 </div>
                 <div className="caption">
-                  <div className="bar">
-                    <span className="title">{i.title}</span>
-                    {!list && (
-                      <span className="muted">
-                        <ArrowUpRight />
-                      </span>
-                    )}
-                  </div>
                   <span className="meta">
                     {i.categories[0] || "Uncategorised"}
                     {i.categories.length > 1 ? " +" + (i.categories.length - 1) : ""} ·{" "}
