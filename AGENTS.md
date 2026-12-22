@@ -97,6 +97,8 @@ Manually verify:
 
 ## Deployment Notes
 
+Keep CI automatic. Obtain explicit approval for image publication and production deployment before manually running `CD - Build and deploy` on tested `main`. See the README for the release procedure.
+
 Build and run with Docker Compose:
 
 ```bash

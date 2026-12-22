@@ -1,14 +1,21 @@
 name: CD - Build and deploy
 
 on:
-  workflow_run:
-    workflows:
-      - CI - Validate and build
-    types:
-      - completed
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Publish the tested main image and deploy it to production
+        type: boolean
+        required: true
+        default: false
+
+concurrency:
+  group: production-release
+  cancel-in-progress: false
 
 permissions:
   contents: read
+  actions: read
 
 env:
   IMAGE_NAME: ghcr.io/aut0nate/ai-gallery
@@ -19,8 +26,9 @@ jobs:
     name: Build and push image
     permissions:
       contents: read
+      actions: read
       packages: write
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'aut0nate/AI-Image-Hub' && github.ref == 'refs/heads/main' && inputs.confirm
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -28,7 +36,8 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
       - name: Log in to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
@@ -37,16 +46,34 @@ jobs:
         run: docker build -t "${IMAGE_NAME}:latest" .
 
       - name: Tag with commit SHA
-        run: docker tag "${IMAGE_NAME}:latest" "${IMAGE_NAME}:${{ github.event.workflow_run.head_sha }}"
+        run: docker tag "${IMAGE_NAME}:latest" "${IMAGE_NAME}:${{ github.sha }}"
+
+      - name: Verify current main and CI before publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)
+          if [[ "$tip" != "$GITHUB_SHA" ]]; then
+            echo "Release stopped. Select the current main commit." >&2
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yaml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1" |
+            jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              .workflow_runs[0] |
+              .head_sha == $sha and .head_repository.full_name == $repo and
+              .head_branch == "main" and .event == "push" and
+              .status == "completed" and .conclusion == "success"
+            ' >/dev/null || { echo "Release stopped. A successful main CI run is required." >&2; exit 1; }
 
       - name: Push images
         run: |
           docker push "${IMAGE_NAME}:latest"
-          docker push "${IMAGE_NAME}:${{ github.event.workflow_run.head_sha }}"
+          docker push "${IMAGE_NAME}:${{ github.sha }}"
 
   deploy:
     name: Deploy to production server
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'aut0nate/AI-Image-Hub' && github.ref == 'refs/heads/main' && inputs.confirm
     runs-on: ubuntu-latest
     needs: build-and-push
     timeout-minutes: 10
@@ -55,7 +82,26 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Verify current main and CI before deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)
+          if [[ "$tip" != "$GITHUB_SHA" ]]; then
+            echo "Release stopped. Select the current main commit." >&2
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yaml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1" |
+            jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              .workflow_runs[0] |
+              .head_sha == $sha and .head_repository.full_name == $repo and
+              .head_branch == "main" and .event == "push" and
+              .status == "completed" and .conclusion == "success"
+            ' >/dev/null || { echo "Release stopped. A successful main CI run is required." >&2; exit 1; }
 
       - name: Configure SSH
         env:
@@ -112,9 +158,9 @@ jobs:
           fi
 
           if grep -q '^IMAGE_TAG=' .env; then
-            sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=${{ github.event.workflow_run.head_sha }}/" .env
+            sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=${{ github.sha }}/" .env
           else
-            printf '\nIMAGE_TAG=%s\n' "${{ github.event.workflow_run.head_sha }}" >> .env
+            printf '\nIMAGE_TAG=%s\n' "${{ github.sha }}" >> .env
           fi
 
           docker compose pull
