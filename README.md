@@ -198,7 +198,9 @@ Back up the SQLite database and uploaded images regularly from the `ai-gallery-d
 
 - `CI - Validate and build` should run on pull requests and pushes to `main`.
 - CI should install dependencies, run linting, run type checks, build the Next.js application, build a Docker image, and smoke test the container locally.
-- `CD - Build and deploy` runs only after CI succeeds on `main`.
+- Pull requests and pushes to `main` run checks only. A merge does not publish an image or deploy.
+- After explicit approval for both publication and deployment, open **Actions → CD - Build and deploy → Run workflow**, select `main` and tick the confirmation. This runs both operations in sequence.
+- The workflow checks the current commit and successful push CI before publication and again before deployment. If deployment is blocked after publication, the image may already exist. Review the run and the current server version before retrying.
 - CD should build and push `ghcr.io/aut0nate/ai-gallery:latest` and `ghcr.io/aut0nate/ai-gallery:<commit-sha>`.
 - CD should upload `docker-compose.prod.yaml` to the server as `docker-compose.yaml`, update `IMAGE_TAG` in the server `.env`, then run `docker compose pull` and `docker compose up -d`.
 - Deployment SSH details should be stored in GitHub Actions secrets: `VPS_HOST`, `VPS_PORT`, `VPS_USER`, and `VPS_SSH_KEY`.
