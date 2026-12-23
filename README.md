@@ -1,20 +1,89 @@
+<a name="top"></a>
+
 # AI Image Hub
 
-## Introduction
+![Next.js](https://img.shields.io/badge/Next.js-215D82?style=flat)
+![TypeScript](https://img.shields.io/badge/TypeScript-306C58?style=flat)
+![Docker](https://img.shields.io/badge/Docker-64519B?style=flat)
+
+<a name="introduction"></a>
 
 AI Image Hub is a personal web app for publishing AI-generated images and the prompts behind them.
 
 It is for people who want a simple gallery where visitors can browse finished images, view prompt details, and filter the collection by category. The public site is browse-only, while a single owner can sign in to upload, edit, and delete images.
 
-![Screenshot or Preview](./images/AI-Art-Hub.jpeg)
+**Start Here** · [Features](#features) · [Studio](#studio) · [Test Locally](#test-locally)
+
+## Contents
+
+- **Explore** — [Features](#features) · [Studio](#studio) · [Stack](#stack)
+- **Set Up** — [Requirements](#requirements) · [Configuration (.env)](#configuration-env) · [Authentik Setup](#authentik-setup) · [Test Locally](#test-locally) · [Test Locally Using Docker](#test-locally-using-docker)
+- **Operate** — [Server Deployment](#server-deployment) · [GitHub Actions](#github-actions) · [Security Notes](#security-notes)
+- **Project** — [AI-Assisted Development](#ai-assisted-development) · [Contributions](#contributions) · [License](#license)
 
 ## Features
+
+![AI Image Hub gallery](./images/AI-Art-Hub.jpeg)
 
 - Publish AI-generated images with their prompts, model details, categories, and dates.
 - Browse a dark, image-focused public gallery.
 - Filter the gallery by category and model.
 - Open image details in a modal with prompt copy controls.
 - Manage uploads, edits, and deletes from a protected owner area.
+
+[↑ Back to Top](#top) · [Contents](#contents)
+
+## Studio
+
+Sign in at `/admin`. Upload an image, paste the original prompt and check the suggestions. **Match locally** adds categories and tags from keyword rules in `lib/matching.ts`.
+
+It can also read separate lines such as `Model: GPT Image 2` and `Provider: OpenAI`. Known models can identify their provider. Unknown details stay editable. Use Enter or commas to add labels.
+
+Publication requires a prompt, provider, model and category. Published tags are searchable.
+
+### Provider and model
+
+When you save a draft or publish an upload, Studio remembers the provider and model in the owner’s library across devices. Changing either field on an existing image also updates the list. Cancelling, failed uploads and unrelated edits leave the default alone. The initial list comes from existing images, newest first.
+
+For new uploads, file details take priority over labelled prompt lines. If both are missing, Studio uses your upload defaults. When only a provider is known, Studio offers its last used model.
+
+Check the suggestions before saving. Choose a different option in either dropdown or use **+ Add** to type a new name. **Done** returns to the list. Saving the image keeps the options even if you later delete the image.
+
+Open **Settings** in the Studio header to manage providers and their models without editing images. Expand a provider to add, rename or remove models. Confirm each name with the tick, then select **Save changes**. Changes apply across devices and leave existing images untouched.
+
+**Use last saved** follows the most recently saved complete pair. **Use fixed defaults** keeps your chosen pair even after you save an image with different details. File details, labelled prompt hints and manual choices still take priority. Switch defaults before removing a fixed option.
+
+### Optional image tagging
+
+Set `OPENAI_API_KEY` on the server or in the ignored `.env.local` file and restart Studio. Keep this key separate from public browser variables. With a key configured, **Auto-tag with OpenAI** starts enabled.
+
+Switch it off before choosing an image to keep that upload local. The setting applies to subsequent uploads until you reload Studio. Turning it back on also analyses the currently selected file.
+
+Choosing a file with this option enabled uses paid API credit even if you cancel the upload. Only use this option in a trusted owner session.
+
+Studio sends a metadata-free JPEG preview up to 512 pixels on its longest side to the OpenAI Responses API with storage disabled. It sends neither the filename nor your prompt. The model suggests editable categories and tags. Local prompt rules remain available if the API fails. No background scans run on the existing library.
+
+Provider and model suggestions come from local file details and explicitly labelled prompt lines. A ChatGPT image filename can suggest OpenAI. Check these suggestions before publishing, especially if the original file has been converted or renamed. Unknown fields remain editable.
+
+Uploads are limited to 15 MB. Studio optimises images for the gallery and checks new uploads for exact duplicates. Keep a separate copy of each original file. Editing a prompt preserves the original in Studio.
+
+### Isolated local preview
+
+Use a disposable checkout with a consistent SQLite backup at `data/gallery.sqlite` and matching copied uploads in `uploads/`. Do not point it at live storage. The preview runs on loopback ports 3473 and 3474. Anyone with local access can sign in using the simulated owner. Use only on a trusted machine.
+
+```sh
+touch data/.studio-preview
+npm run build
+cp -R public .next/standalone/
+cp -R .next/static .next/standalone/.next/
+npm run studio:preview
+```
+
+Open [Studio](http://127.0.0.1:3473/admin) and sign in again after each restart. Run `npm run test:studio` for temporary database tests and simulated OpenAI suggestions and `npm run uploads:check` to check the copied files.
+
+Back up SQLite and uploads together before upgrading. Existing rows remain published with their original category. Older versions do not hide drafts. Restore the matching pre-upgrade backup before rolling back to an older version.
+
+[↑ Back to Top](#top) · [Contents](#contents)
 
 ## Stack
 
@@ -27,6 +96,8 @@ It is for people who want a simple gallery where visitors can browse finished im
 - GitHub Container Registry
 - GitHub Actions
 
+[↑ Back to Top](#top) · [Contents](#contents)
+
 ## Requirements
 
 Before running this project, install:
@@ -36,6 +107,8 @@ Before running this project, install:
 - Docker and Docker Compose, for container testing or server deployment
 - OpenSSL, for generating a local session secret
 - An Authentik OAuth2/OpenID Provider for sign-in
+
+[↑ Back to Top](#top) · [Contents](#contents)
 
 ## Configuration (.env)
 
@@ -75,6 +148,8 @@ Environment notes:
 - `DATABASE_URL` controls the SQLite database path. Local npm development uses `file:./data/gallery.sqlite`.
 - `UPLOAD_DIR` controls where uploaded images are stored. Local npm development uses `./uploads`.
 
+[↑ Back to Top](#top) · [Contents](#contents)
+
 ## Authentik Setup
 
 Create an OAuth2/OpenID Provider in Authentik:
@@ -88,6 +163,8 @@ Create an OAuth2/OpenID Provider in Authentik:
 Create an Authentik Application using that provider. The application slug should match the slug in `AUTHENTIK_ISSUER`, for example `ai-image-hub` in `https://auth.example.com/application/o/ai-image-hub`.
 
 The admin area is single-owner only. The Authentik user's email address must match `AUTHENTIK_ADMIN_EMAIL`.
+
+[↑ Back to Top](#top) · [Contents](#contents)
 
 ## Test Locally
 
@@ -115,6 +192,8 @@ The admin area is single-owner only. The Authentik user's email address must mat
     npm run build
     ```
 
+[↑ Back to Top](#top) · [Contents](#contents)
+
 ## Test Locally Using Docker
 
 Docker is useful for checking the container before server deployment. The local Compose file builds the image from this repository, reads `.env`, publishes the app on `127.0.0.1:3001`, and stores SQLite data, uploads, and the Next.js cache in local project folders.
@@ -135,6 +214,8 @@ Docker is useful for checking the container before server deployment. The local 
 
 >[!Note]
 The local Compose file is `docker-compose.yaml`. The production source Compose file is `docker-compose.prod.yaml`.
+
+[↑ Back to Top](#top) · [Contents](#contents)
 
 ## Server Deployment
 
@@ -194,6 +275,8 @@ After deployment, verify:
 
 Back up the SQLite database and uploaded images regularly from the `ai-gallery-data` and `ai-gallery-uploads` volumes, or from your chosen mounted storage location.
 
+[↑ Back to Top](#top) · [Contents](#contents)
+
 ## GitHub Actions
 
 - `CI - Validate and build` should run on pull requests and pushes to `main`.
@@ -206,6 +289,8 @@ Back up the SQLite database and uploaded images regularly from the `ai-gallery-d
 - Deployment SSH details should be stored in GitHub Actions secrets: `VPS_HOST`, `VPS_PORT`, `VPS_USER`, and `VPS_SSH_KEY`.
 - Production runtime values should live in the server `.env`, not in workflow files.
 
+[↑ Back to Top](#top) · [Contents](#contents)
+
 ## Security Notes
 
 - Do not commit `.env`.
@@ -216,9 +301,13 @@ Back up the SQLite database and uploaded images regularly from the `ai-gallery-d
 - Rotate `SESSION_SECRET` if it is ever exposed. Rotating the secret signs every existing admin session out.
 - Public visitors should only see images and prompts that are intended to be public.
 
+[↑ Back to Top](#top) · [Contents](#contents)
+
 ## AI-Assisted Development
 
 AI Image Hub was built with **OpenAI Codex using GPT-5.5**. This repository includes an [`AGENTS.md`](./AGENTS.md) file, which provides structured instructions and context for AI coding agents. It defines expectations, constraints, and project-specific guidance to help keep contributions consistent and reliable.
+
+[↑ Back to Top](#top) · [Contents](#contents)
 
 ## Contributions
 
@@ -226,46 +315,10 @@ Contributions, ideas, and suggestions are welcome.
 
 If you have improvements, feature ideas, or bug fixes, feel free to open an issue or submit a pull request. All contributions are appreciated and help improve the project.
 
+[↑ Back to Top](#top) · [Contents](#contents)
+
 ## License
 
 This project is licensed under the MIT License. See [LICENSE](./LICENSE) for details.
 
-## Studio
-
-Sign in at `/admin`. Upload an image, paste the original prompt and check the suggestions. **Match locally** adds categories and tags from keyword rules in `lib/matching.ts`. It can also read separate lines such as `Model: GPT Image 2` and `Provider: OpenAI`. Known models can identify their provider. Unknown details stay editable. Use Enter or commas to add labels. Publication requires a prompt, provider, model and category. Published tags are searchable.
-
-### Provider and model
-
-When you save a draft or publish an upload, Studio remembers the provider and model in the owner’s library across devices. Changing either field on an existing image also updates the list. Cancelling, failed uploads and unrelated edits leave the default alone. The initial list comes from existing images, newest first.
-
-For new uploads, file details take priority over labelled prompt lines. If both are missing, Studio uses your upload defaults. When only a provider is known, Studio offers its last used model. Check the suggestions before saving. Choose a different option in either dropdown or use **+ Add** to type a new name. **Done** returns to the list. Saving the image keeps the options even if you later delete the image.
-
-Open **Settings** in the Studio header to manage providers and their models without editing images. Expand a provider to add, rename or remove models. Confirm each name with the tick, then select **Save changes**. Changes apply across devices and leave existing images untouched.
-
-**Use last saved** follows the most recently saved complete pair. **Use fixed defaults** keeps your chosen pair even after you save an image with different details. File details, labelled prompt hints and manual choices still take priority. Switch defaults before removing a fixed option.
-
-### Optional image tagging
-
-Set `OPENAI_API_KEY` on the server or in the ignored `.env.local` file and restart Studio. Keep this key separate from public browser variables. With a key configured, **Auto-tag with OpenAI** starts enabled. Switch it off before choosing an image to keep that upload local. The setting applies to subsequent uploads until you reload Studio. Turning it back on also analyses the currently selected file. Choosing a file with this option enabled uses paid API credit even if you cancel the upload. Only use this option in a trusted owner session.
-
-Studio sends a metadata-free JPEG preview up to 512 pixels on its longest side to the OpenAI Responses API with storage disabled. It sends neither the filename nor your prompt. The model suggests editable categories and tags. Local prompt rules remain available if the API fails. No background scans run on the existing library.
-
-Provider and model suggestions come from local file details and explicitly labelled prompt lines. A ChatGPT image filename can suggest OpenAI. Check these suggestions before publishing, especially if the original file has been converted or renamed. Unknown fields remain editable.
-
-Uploads are limited to 15 MB. Studio optimises images for the gallery and checks new uploads for exact duplicates. Keep a separate copy of each original file. Editing a prompt preserves the original in Studio.
-
-### Isolated local preview
-
-Use a disposable checkout with a consistent SQLite backup at `data/gallery.sqlite` and matching copied uploads in `uploads/`. Do not point it at live storage. The preview runs on loopback ports 3473 and 3474. Anyone with local access can sign in using the simulated owner. Use only on a trusted machine.
-
-```sh
-touch data/.studio-preview
-npm run build
-cp -R public .next/standalone/
-cp -R .next/static .next/standalone/.next/
-npm run studio:preview
-```
-
-Open [Studio](http://127.0.0.1:3473/admin) and sign in again after each restart. Run `npm run test:studio` for temporary database tests and simulated OpenAI suggestions and `npm run uploads:check` to check the copied files.
-
-Back up SQLite and uploads together before upgrading. Existing rows remain published with their original category. Older versions do not hide drafts. Restore the matching pre-upgrade backup before rolling back to an older version.
+[↑ Back to Top](#top) · [Contents](#contents)
